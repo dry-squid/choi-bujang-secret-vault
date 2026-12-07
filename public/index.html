@@ -12,6 +12,16 @@
     h1 { margin: 16px 0; font-size: clamp(30px, 7vw, 48px); line-height: 1.2; }
     p { font-size: 17px; line-height: 1.7; color: #bfd0e5; }
     .notice { margin: 26px 0; padding: 18px; border: 1px solid #d07384; border-radius: 14px; color: #ffe3e8; background: #612a3544; }
+    .auth-panel { margin: 26px 0; padding: 22px; border: 1px solid #51667c; border-radius: 14px; background: #1a2a3d; }
+    .auth-panel h2 { margin: 0 0 16px; }
+    .auth-form { display: grid; gap: 12px; }
+    label { display: grid; gap: 6px; color: #bfd0e5; }
+    input { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #71869c; border-radius: 8px; background: #101a28; color: #ecf4ff; font: inherit; }
+    button { width: fit-content; padding: 10px 16px; border: 0; border-radius: 8px; background: #8ad8df; color: #101a28; font: inherit; font-weight: 700; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .65; }
+    .auth-message { min-height: 1.5em; margin: 12px 0 0; font-size: 15px; }
+    .auth-message[data-error="true"] { color: #ffb8c2; }
+    .auth-message[data-error="false"] { color: #9ee4c5; }
     ul { list-style: none; display: grid; gap: 12px; padding: 0; }
     li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
     strong { display: block; font-size: 18px; margin-bottom: 5px; }
@@ -23,29 +33,165 @@
     <div class="eyebrow">BYTE BACK · 학습 자료실</div>
     <h1>학습 자료실</h1>
     <p>학습용 메모는 데이터베이스로 옮겼으며 공개 정적 파일에는 기록을 포함하지 않습니다.</p>
-    <div class="notice">서버 API에서 학습용 가상 메모를 불러옵니다. 이 API는 로그인 없이 공개됩니다.</div>
-    <ul id="notes" aria-live="polite"><li>자료를 불러오는 중입니다.</li></ul>
+    <section class="auth-panel" aria-labelledby="auth-heading">
+      <h2 id="auth-heading">Supabase 계정 로그인</h2>
+      <form id="login-form" class="auth-form">
+        <label>이메일
+          <input id="email" name="email" type="email" autocomplete="username" required>
+        </label>
+        <label>비밀번호
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button id="login-button" type="submit" disabled>로그인</button>
+      </form>
+      <div id="signed-in" hidden>
+        <p id="account-status" aria-live="polite"></p>
+        <button id="logout-button" type="button">로그아웃</button>
+      </div>
+      <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+    </section>
+    <div class="notice">로그인 후 서버에서 접근 토큰을 확인하고 학습용 가상 메모를 불러옵니다.</div>
+    <p id="notes-status" aria-live="polite">로그인하면 학습 자료를 확인할 수 있습니다.</p>
+    <ul id="notes" aria-live="polite" hidden></ul>
   </main>
   <script type="module">
-    const list = document.querySelector('#notes');
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/+esm';
+
+    const supabase = createClient(
+      'https://ameazrqagbqeahbxeaou.supabase.co',
+      'sb_publishable_LauSqxmZhcRAnpxjRNgrwA_qKYHAj2h',
+    );
+    const loginForm = document.querySelector('#login-form');
+    const loginButton = document.querySelector('#login-button');
+    const signedIn = document.querySelector('#signed-in');
+    const accountStatus = document.querySelector('#account-status');
+    const logoutButton = document.querySelector('#logout-button');
+    const authMessage = document.querySelector('#auth-message');
+    const notesStatus = document.querySelector('#notes-status');
+    const notesList = document.querySelector('#notes');
+    let currentSession = null;
+    let activeAccessToken = null;
+    let notesRequestId = 0;
+
+    function showAuthMessage(message = '', isError = false) {
+      authMessage.textContent = message;
+      authMessage.dataset.error = String(isError);
+    }
+
+    function clearNotes(message) {
+      notesRequestId++;
+      notesList.replaceChildren();
+      notesList.hidden = true;
+      notesStatus.textContent = message;
+      notesStatus.hidden = false;
+    }
+
+    async function loadNotes(accessToken) {
+      const requestId = ++notesRequestId;
+      notesList.replaceChildren();
+      notesList.hidden = true;
+      notesStatus.textContent = '자료를 불러오는 중입니다.';
+      notesStatus.hidden = false;
+      try {
+        const response = await fetch('/api/training-notes', {
+          cache: 'no-store',
+          headers: { authorization: `Bearer ${accessToken}` },
+        });
+        if (!response.ok) {
+          throw new Error(response.status === 401
+            ? '로그인이 필요하거나 세션이 만료되었습니다.'
+            : '학습 자료를 불러오지 못했습니다.');
+        }
+        const data = await response.json();
+        if (!Array.isArray(data.notes)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
+        if (requestId !== notesRequestId) return;
+        notesList.replaceChildren(...data.notes.map(note => {
+          const item = document.createElement('li');
+          const title = document.createElement('strong');
+          const content = document.createElement('span');
+          title.textContent = note.title;
+          content.textContent = note.content;
+          item.append(title, content);
+          return item;
+        }));
+        notesList.hidden = false;
+        notesStatus.hidden = true;
+      } catch (error) {
+        if (requestId !== notesRequestId) return;
+        notesList.replaceChildren();
+        notesList.hidden = true;
+        notesStatus.textContent = error.message;
+        notesStatus.hidden = false;
+      }
+    }
+
+    function updateNotesForSession(session) {
+      const accessToken = session?.access_token;
+      if (typeof accessToken !== 'string' || !accessToken) {
+        activeAccessToken = null;
+        clearNotes('로그인하면 학습 자료를 확인할 수 있습니다.');
+        return;
+      }
+      if (accessToken === activeAccessToken) return;
+      activeAccessToken = accessToken;
+      void loadNotes(accessToken);
+    }
+
+    function renderAuthState(session) {
+      currentSession = session;
+      const isSignedIn = Boolean(session?.user);
+      loginForm.hidden = isSignedIn;
+      signedIn.hidden = !isSignedIn;
+      accountStatus.textContent = isSignedIn
+        ? `로그인됨: ${session.user.email ?? '이메일 계정'}`
+        : '';
+      if (!isSignedIn) loginForm.reset();
+      updateNotesForSession(session);
+    }
+
+    loginForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const formData = new FormData(loginForm);
+      loginButton.disabled = true;
+      showAuthMessage('로그인 중입니다.');
+      try {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: formData.get('email'),
+          password: formData.get('password'),
+        });
+        if (error) showAuthMessage(`로그인 실패: ${error.message}`, true);
+        else showAuthMessage('로그인되었습니다.');
+      } catch (error) {
+        showAuthMessage(`로그인 실패: ${error.message}`, true);
+      } finally {
+        loginButton.disabled = false;
+      }
+    });
+
+    logoutButton.addEventListener('click', async () => {
+      logoutButton.disabled = true;
+      showAuthMessage('로그아웃 중입니다.');
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) showAuthMessage(`로그아웃 실패: ${error.message}`, true);
+        else showAuthMessage('로그아웃되었습니다.');
+      } catch (error) {
+        showAuthMessage(`로그아웃 실패: ${error.message}`, true);
+      } finally {
+        logoutButton.disabled = false;
+      }
+    });
+
+    supabase.auth.onAuthStateChange((_event, session) => {
+      renderAuthState(session);
+    });
+    loginButton.disabled = false;
     try {
-      const response = await fetch('/api/training-notes', { cache: 'no-store' });
-      if (!response.ok) throw new Error('학습 자료를 불러오지 못했습니다.');
-      const data = await response.json();
-      if (!Array.isArray(data.notes)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
-      list.replaceChildren(...data.notes.map(note => {
-        const item = document.createElement('li');
-        const title = document.createElement('strong');
-        const content = document.createElement('span');
-        title.textContent = note.title;
-        content.textContent = note.content;
-        item.append(title, content);
-        return item;
-      }));
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) showAuthMessage(`로그인 상태를 확인하지 못했습니다: ${sessionError.message}`, true);
+      renderAuthState(session ?? currentSession);
     } catch (error) {
-      const item = document.createElement('li');
-      item.textContent = error.message;
-      list.replaceChildren(item);
+      showAuthMessage(`로그인 상태를 확인하지 못했습니다: ${error.message}`, true);
     }
   </script>
 </body>

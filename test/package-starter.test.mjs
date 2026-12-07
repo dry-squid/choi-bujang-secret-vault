@@ -53,6 +53,10 @@ test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async
   const calls = [];
   const handler = createTrainingNotesHandler({
     env: { SUPABASE_URL: 'https://training-project.supabase.co', SUPABASE_SECRET_KEY: 'test-only-placeholder' },
+    loginVerifier: async authorization => {
+      assert.equal(authorization, 'Bearer test-student-token');
+      return { kind: 'student', userId: '16fd2706-8baf-433b-82eb-8c7fada847da' };
+    },
     clientFactory: (url, key, options) => {
       calls.push({ url, key, options });
       return {
@@ -84,7 +88,7 @@ test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async
   const headers = new Map();
   let statusCode;
   let body;
-  await handler({ method: 'GET' }, {
+  await handler({ method: 'GET', headers: { authorization: 'Bearer test-student-token' } }, {
     setHeader: (name, value) => headers.set(name.toLowerCase(), value),
     status: code => {
       statusCode = code;

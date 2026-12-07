@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { createLoginVerifier } from '../src/verify-login.mjs';
+import config from '../aleph.config.json' with { type: 'json' };
 
 const VIRTUAL_NOTES = [
   ['과제', '실습용 가상 과제 기록'],
@@ -21,11 +23,32 @@ function isSupabaseUrl(value) {
 export function createTrainingNotesHandler({
   clientFactory = createClient,
   env = process.env,
+  loginVerifier,
 } = {}) {
+  let verifyLogin = loginVerifier;
   return async function handler(request, response) {
     response.setHeader('Cache-Control', 'no-store');
     if (request.method !== 'GET') {
       return response.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
+    }
+
+    const authorization = request.headers?.authorization;
+    if (typeof authorization !== 'string' || !authorization) {
+      return response.status(401).json({ error: 'AUTHENTICATION_REQUIRED' });
+    }
+
+    let identity;
+    try {
+      verifyLogin ??= createLoginVerifier({
+        config,
+        supabaseSecretKey: env.SUPABASE_SECRET_KEY,
+      });
+      identity = await verifyLogin(authorization);
+    } catch {
+      return response.status(503).json({ error: 'LOGIN_VERIFICATION_UNAVAILABLE' });
+    }
+    if (identity?.kind !== 'student') {
+      return response.status(401).json({ error: 'INVALID_AUTHORIZATION' });
     }
 
     const supabaseUrl = env.SUPABASE_URL;
