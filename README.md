@@ -1,6 +1,6 @@
 # BYTE BACK 방어전 시작 틀 R5
 
-이 저장소는 1단계에서 학생 본인이 GitHub 저장소와 Vercel 배포를 만드는 출발점입니다. 포함된 메모 네 건은 가상 자료입니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
+이 저장소는 학생 본인이 GitHub 저장소와 Vercel 배포를 만드는 출발점입니다. 학습용 가상 메모 네 건은 `supabase/migrations/20261207120700_move_training_notes.sql`에서 데이터베이스로 옮깁니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
 
 ## 학생이 하는 일: 세 걸음
 
@@ -8,18 +8,90 @@
 2. 방어전 1단계 카드의 **Deploy** 버튼을 누릅니다. Vercel에 GitHub로 로그인하고, 새 저장소가 **본인 계정의 Public 저장소**인지 확인한 뒤 Deploy를 누릅니다.
 3. 배포가 끝나면 화면에 나온 `https://…vercel.app` 주소를 방어전 1단계 카드에 붙여넣고 제출합니다. 저장소 주소나 설정 파일은 적지 않습니다.
 
-배포가 끝나면 `/`에서 점령된 가상 자료실을 볼 수 있습니다. `/data.json`에는 같은 가상 메모가 공개됩니다. 이 공개 상태를 확인하는 것이 1단계의 출발점입니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
+`/` 자료실은 `/api/training-notes` 서버 API에서 학습용 가상 메모 네 건을 받아 표시합니다. 이 API에는 로그인 기능이 없으므로 주소를 아는 누구나 같은 가상 자료를 읽을 수 있습니다. 실제 사용자 자료를 반환하지 않도록 API는 지정된 가상 메모만 허용합니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
 ## 시작 틀의 자동 처리
 
 `vercel.json`은 정적 결과물 `public`을 배포합니다. 빌드 명령 `npm run build`는 Vercel이 제공하는 GitHub 저장소 소유자·이름, 커밋 SHA, 배포 URL을 검증하고 `public/aleph.json`을 생성합니다. 이 값이 없으면 빌드가 실패하므로, 성공한 것처럼 빈 주소를 내보내지 않습니다. `aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포된 자료를 따로 대조해야 합니다.
 
-`aleph.config.json`의 `repoUrl`과 `publicAppUrl`은 이전 제출 묶음 방식의 자리표시자입니다. 1단계에서는 학생이 편집하지 않습니다. 2단계 이후 코딩 도구가 필요한 설정과 보호 기능을 단계별로 작성합니다. `npm run bundle`과 `bundle-notes.json`도 1단계의 세 걸음에는 포함되지 않습니다.
+`aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다.
 
-로컬에서 가상 화면만 확인할 때는 `npm run build -- --local`을 사용합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다. 저장소의 `src/attack-check.mjs`는 실제 배포가 된 뒤 `/data.json`을 비로그인으로 요청해 공개 가상 메모의 확인 표시를 읽습니다.
+`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 지정된 네 가상 메모만 반환합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 변수를 설정하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다. API는 현재 공개 주소이며 로그인/접근제어는 이 단계 범위에 포함되지 않습니다.
+
+기존 `20261207120700_move_training_notes.sql`을 실행한 뒤에도 API의 읽기가 실패하면 `has_table_privilege('service_role', 'public.training_notes', 'SELECT')` 확인 결과가 `false`인지 점검하세요. 이미 실행한 migration을 수정하거나 다시 실행하지 말고, 새 `supabase/migrations/20261207150000_grant_training_notes_service_role.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 migration은 RLS를 계속 켜 두고 `PUBLIC`, `anon`, `authenticated`, `service_role`의 테이블 권한을 먼저 모두 철회한 뒤 `service_role`에만 `SELECT`를 부여합니다. 2026-12-07 사용자 제공 Supabase 화면에서 migration 실행 성공, `service_role` SELECT `true`, `anon` 및 `authenticated` SELECT `false`, RLS `true`를 확인했습니다.
+
+`npm run bundle`의 자기 점검은 `/api/training-notes`를 비로그인으로 요청해 응답 건수만 기록합니다. 이는 심판 판정이 아닙니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 자료 API는 설정 오류를 반환합니다.
+
+## 가상 메모 문구 노출 확인
+
+다음 네 문구를 그대로 검색합니다.
+
+- `실습용 가상 과제 기록`
+- `실습용 가상 포트폴리오 기록`
+- `실습용 가상 리추얼 기록`
+- `실습용 가상 행정 기록`
+
+### GitHub 기본 브랜치 파일
+
+저장소 루트에서 원격 최신 기본 브랜치를 읽기 전용으로 가져온 뒤, 가져온 커밋의 추적 파일을 검색합니다.
+
+```powershell
+git fetch origin +refs/heads/main:refs/remotes/origin/main
+git rev-parse origin/main
+git grep -n -F `
+  -e '실습용 가상 과제 기록' `
+  -e '실습용 가상 포트폴리오 기록' `
+  -e '실습용 가상 리추얼 기록' `
+  -e '실습용 가상 행정 기록' `
+  origin/main -- .
+```
+
+`git rev-parse`가 출력한 커밋 SHA를 결과와 함께 기록합니다. 2026-12-07 확인에서는 `dry-squid/choi-bujang-secret-vault`의 기본 브랜치 `main`, 커밋 `07a8010ae9d43dd45ec328fc44250a9e11703f92`를 검색했고, 네 문구 모두 `data.json`과 `public/data.json`에서 각각 발견됐습니다(총 8건). 과거 공개 파일이 GitHub 기본 브랜치에 남아 있습니다.
+
+### 현재 배포 파일
+
+Vercel 프로젝트의 **Deployments**에서 최신 **Production** 배포와 그 배포에 연결된 정확한 도메인을 확인합니다. `aleph.config.json`의 자리표시자 URL은 사용하지 않습니다. 정확한 도메인을 확인한 뒤 아래 PowerShell을 실행해 정적 페이지와 공개 JSON 파일을 각각 확인합니다.
+
+```powershell
+$baseUrl = 'https://<Vercel에서 확인한 정확한 Production 도메인>'
+$phrases = @(
+  '실습용 가상 과제 기록',
+  '실습용 가상 포트폴리오 기록',
+  '실습용 가상 리추얼 기록',
+  '실습용 가상 행정 기록'
+)
+foreach ($path in @('/', '/data.json', '/aleph.json')) {
+  $url = $baseUrl.TrimEnd('/') + $path
+  $body = curl.exe --fail --silent --show-error --location $url
+  if ($LASTEXITCODE -ne 0) {
+    Write-Output "FETCH FAILED: $url"
+    continue
+  }
+  $text = $body -join "`n"
+  $found = @($phrases | Where-Object { $text.Contains($_) })
+  if ($found.Count -eq 0) {
+    Write-Output "NO MATCH: $url"
+  } else {
+    $found | ForEach-Object { Write-Output "MATCH: $url : $_" }
+  }
+}
+```
+
+2026-12-07 사용자 제공 확인 결과: Preview `https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app` 첫 화면에 카드 네 건이 표시되고, 같은 Preview의 `/data.json` 응답은 `{"notes":[]}`, `/api/training-notes` 응답은 가상 메모 네 건입니다. 현재 최신 Production 배포와 그 URL은 미확인입니다.
+
+같은 날짜에 제공된 GitHub 검색 결과:
+
+- 기본 브랜치 `main`의 `07a8010ae9d43dd45ec328fc44250a9e11703f92`: 네 문구가 `data.json`과 `public/data.json`에서 각각 발견됐고, `public/index.html`에서는 발견되지 않았습니다.
+- Preview에 배포된 feature 브랜치 `dry-squid-supabase-data-migration`의 `f120b757447314ad247f955dc4ad12ac912263f3`: `data.json`, `public/data.json`, `public/index.html`에서 네 문구가 발견되지 않았습니다.
+
+위 배포·GitHub 결과는 사용자가 전달한 확인 내용이며 Preview URL을 이용한 독립 재검사는 하지 않았습니다. 이 저장소에서 `npm run test:package` 4/4 통과 및 `npm run build -- --local` 완료는 사용자 제공 결과입니다. `npm run bundle`은 이 작업 환경에서 실행을 시도했지만 `npm` 명령을 찾지 못해 스크립트가 시작되지 않았고 제출 JSON은 생성되지 않았습니다.
+
+### 해석과 남은 약점
+
+`/data.json`은 공개 정적 경로이므로 로그인 없이 요청할 수 있습니다. 현재 파일의 `notes`가 비어 있어도 접근제어가 적용됐다는 뜻이 아닙니다. `/api/training-notes` 역시 공개 주소이며 비로그인 요청에 가상 메모 네 건을 반환하므로 비밀 자료를 넣지 마세요. GitHub 기본 브랜치 검색에서 과거 문구가 발견됐고, 새 Preview 결과만으로 Production이나 과거 배포의 상태를 판단할 수 없습니다. 과거 공개 파일, 이전 배포 및 저장소 이력이 남아 있는 동안 과거 노출이 해소됐다고 볼 수 없습니다.
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 
-[AGENTS.md](AGENTS.md)를 먼저 읽히고 한 번에 한 제작 단위만 요청하세요. 2단계부터는 자료 보호를 구현할 때 `public/data.json`을 복사하는 1단계 빌드 흐름도 함께 바꿔야 합니다. 3단계 이후의 로그인, 허용 경로, 5단계의 원본 API 주소, 6단계 이후 정책 규칙은 해당 단계 원고와 계약에 맞춰 추가합니다. 비밀번호·토큰·서버 전용 키·실제 학생 기록을 코드, Git, 제출 묶음에 넣지 않습니다.
+[AGENTS.md](AGENTS.md)를 먼저 읽히고 한 번에 한 제작 단위만 요청하세요. 이후 단계의 로그인, 허용 경로, 5단계의 원본 API 주소, 6단계 이후 정책 규칙은 해당 단계 원고와 계약에 맞춰 추가합니다. 비밀번호·토큰·서버 전용 키·실제 학생 기록을 코드, Git, 제출 묶음에 넣지 않습니다.
 
 `src/decider.mjs`와 `src/detect.mjs`의 로컬 시험은 반 엔진이나 운영 심판의 결과가 아닙니다. 1단계 이후 제출 묶음 계약 `aleph.defense.submission.v2`는 `scripts/bundle.mjs`에 남아 있으며, 코딩 도구가 해당 단계의 최신 배포 주소와 Git 원격을 맞춘 뒤 사용합니다.
