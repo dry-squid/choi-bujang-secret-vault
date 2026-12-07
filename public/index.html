@@ -52,12 +52,12 @@
         <button id="auth-sign-out" type="button">로그아웃</button>
       </div>
       <p id="auth-error" class="auth-error" role="alert" hidden></p>
-      <p id="auth-help" class="auth-help">이 화면은 Project URL과 publishable key로 Supabase Auth에 연결합니다. 로그인은 자료 API를 보호하지 않습니다.</p>
+      <p id="auth-help" class="auth-help">Supabase Auth 로그인 후 서버에서 access token을 검증해야 학습 기록을 볼 수 있습니다.</p>
     </section>
     <section id="records" class="records" aria-labelledby="records-heading" hidden>
       <h2 id="records-heading">학습 기록</h2>
       <p id="records-status" class="auth-status" role="status" aria-live="polite"></p>
-      <div class="notice">로그인 후 서버 API에서 학습용 가상 메모를 불러옵니다. API 주소 자체는 로그인 없이 공개됩니다.</div>
+      <div class="notice">서버 API는 Supabase access token을 확인하며, 인증되지 않은 요청에는 기록을 제공하지 않습니다.</div>
       <ul id="notes" aria-live="polite"></ul>
     </section>
   </main>
@@ -112,16 +112,21 @@
       recordsSection.hidden = false;
       recordsStatus.textContent = '기록을 불러오는 중입니다.';
       notesList.replaceChildren();
-      void loadTrainingNotes(userId);
+      if (typeof session.access_token !== 'string' || !session.access_token) {
+        recordsStatus.textContent = 'Supabase 인증 토큰을 찾을 수 없습니다.';
+        return;
+      }
+      void loadTrainingNotes(userId, session.access_token);
       recordsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    async function loadTrainingNotes(userId) {
+    async function loadTrainingNotes(userId, accessToken) {
       const controller = new AbortController();
       notesRequest = controller;
       try {
         const response = await fetch('/api/training-notes', {
           cache: 'no-store',
+          headers: { Authorization: `Bearer ${accessToken}` },
           signal: controller.signal,
         });
         const data = await response.json();
@@ -176,12 +181,13 @@
       authSubmit.disabled = true;
       const formData = new FormData(authForm);
       try {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: formData.get('email'),
           password: formData.get('password'),
         });
         if (error) throw error;
         document.querySelector('#auth-password').value = '';
+        renderAuthState(data.session);
       } catch (error) {
         showAuthError(error instanceof Error ? error.message : String(error));
       } finally {

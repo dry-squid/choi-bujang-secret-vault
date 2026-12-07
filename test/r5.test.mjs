@@ -31,7 +31,7 @@ test('build identity uses Vercel Git and deployment metadata', () => {
   assert.throws(() => deploymentIdentity({ ...env, VERCEL_GIT_COMMIT_SHA: 'short' }, config));
 });
 
-test('second-stage attack check reads the public API without credentials', async () => {
+test('second-stage attack check records the unauthenticated API response', async () => {
   const originalFetch = globalThis.fetch;
   let requestUrl;
   let options;
@@ -39,17 +39,17 @@ test('second-stage attack check reads the public API without credentials', async
     globalThis.fetch = async (url, init) => {
       requestUrl = String(url);
       options = init;
-      return new Response(JSON.stringify({
-        notes: Array.from({ length: 4 }, (_, index) => ({ title: `가상 ${index}`, content: '훈련 자료' })),
-      }), {
-        status: 200,
+      return new Response(JSON.stringify({ error: 'AUTHENTICATION_REQUIRED' }), {
+        status: 401,
         headers: { 'content-type': 'application/json' },
       });
     };
     const [result] = await runAttackChecks(config);
     assert.equal(requestUrl, 'https://student-defense.vercel.app/api/training-notes');
     assert.equal(options.redirect, 'error');
-    assert.match(result.observed, /4건/u);
+    assert.equal(options.headers, undefined);
+    assert.match(result.expected, /자료 없이 인증 거부/u);
+    assert.match(result.observed, /HTTP 401, 자료 0건/u);
     globalThis.fetch = async () => new Response('<html>not the data</html>', { status: 200 });
     const [failed] = await runAttackChecks(config);
     assert.match(failed.observed, /0건/u);

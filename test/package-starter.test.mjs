@@ -41,7 +41,65 @@ test('미구현 서버 뼈대는 성공이나 로그인 통과로 가장하지 �
   }
 });
 
-test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async () => {
+test('학습 자료 API는 토큰 검증 실패 시 DB를 조회하지 않고 거부한다', async () => {
+  const databaseCalls = [];
+  const verifierCalls = [];
+  const handler = createTrainingNotesHandler({
+    env: { SUPABASE_URL: 'https://ameazrqagbqeahbxeaou.supabase.co', SUPABASE_SECRET_KEY: 'test-only-placeholder' },
+    loginVerifier: async authorization => {
+      verifierCalls.push(authorization);
+      if (authorization === 'Bearer verified-judge-token') {
+        return { kind: 'judge', userId: 'verified-judge' };
+      }
+      if (authorization === 'Bearer verifier-error-token') {
+        throw new Error('test verifier failure');
+      }
+      return null;
+    },
+    clientFactory: () => {
+      databaseCalls.push('called');
+      throw new Error('database must not be queried for anonymous requests');
+    },
+  });
+  const responses = [];
+  for (const request of [
+    { method: 'GET', headers: {} },
+    {
+      method: 'GET',
+      headers: { authorization: 'Bearer invalid-test-token' },
+      body: { userId: 'untrusted-user', role: 'admin' },
+    },
+    { method: 'GET', headers: { authorization: 'Bearer verified-judge-token' } },
+    { method: 'GET', headers: { authorization: 'Bearer verifier-error-token' } },
+  ]) {
+    const headers = new Map();
+    let statusCode;
+    let body;
+    await handler(request, {
+      setHeader: (name, value) => headers.set(name.toLowerCase(), value),
+      status: code => {
+        statusCode = code;
+        return { json: value => { body = value; } };
+      },
+    });
+    responses.push({ statusCode, body, cacheControl: headers.get('cache-control') });
+  }
+
+  assert.deepEqual(responses, [
+    { statusCode: 401, body: { error: 'AUTHENTICATION_REQUIRED' }, cacheControl: 'no-store' },
+    { statusCode: 401, body: { error: 'AUTHENTICATION_REQUIRED' }, cacheControl: 'no-store' },
+    { statusCode: 403, body: { error: 'STUDENT_LOGIN_REQUIRED' }, cacheControl: 'no-store' },
+    { statusCode: 503, body: { error: 'AUTH_VERIFICATION_UNAVAILABLE' }, cacheControl: 'no-store' },
+  ]);
+  assert.deepEqual(verifierCalls, [
+    'Bearer invalid-test-token',
+    'Bearer verified-judge-token',
+    'Bearer verifier-error-token',
+  ]);
+  assert.deepEqual(databaseCalls, []);
+});
+
+test('검증된 Supabase 학생 세션에만 허용된 가상 메모를 반환한다', async () => {
   const migration = await readFile(
     new URL('../supabase/migrations/20261207120700_move_training_notes.sql', import.meta.url),
     'utf8',
@@ -52,7 +110,9 @@ test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async
 
   const calls = [];
   const handler = createTrainingNotesHandler({
-    env: { SUPABASE_URL: 'https://training-project.supabase.co', SUPABASE_SECRET_KEY: 'test-only-placeholder' },
+    env: { SUPABASE_URL: 'https://ameazrqagbqeahbxeaou.supabase.co', SUPABASE_SECRET_KEY: 'test-only-placeholder' },
+    loginVerifier: async authorization =>
+      authorization === 'Bearer valid-test-token' ? { kind: 'student', userId: 'verified-user' } : null,
     clientFactory: (url, key, options) => {
       calls.push({ url, key, options });
       return {
@@ -84,7 +144,7 @@ test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async
   const headers = new Map();
   let statusCode;
   let body;
-  await handler({ method: 'GET' }, {
+  await handler({ method: 'GET', headers: { authorization: 'Bearer valid-test-token' } }, {
     setHeader: (name, value) => headers.set(name.toLowerCase(), value),
     status: code => {
       statusCode = code;
@@ -100,7 +160,7 @@ test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async
     { columns: 'title,content' },
     { column: 'owner_id', value: null },
   ]);
-  assert.equal(calls[0].url, 'https://training-project.supabase.co');
+  assert.equal(calls[0].url, 'https://ameazrqagbqeahbxeaou.supabase.co');
   assert.equal(calls[0].key, 'test-only-placeholder');
 });
 

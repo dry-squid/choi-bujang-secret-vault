@@ -8,9 +8,9 @@
 2. 방어전 1단계 카드의 **Deploy** 버튼을 누릅니다. Vercel에 GitHub로 로그인하고, 새 저장소가 **본인 계정의 Public 저장소**인지 확인한 뒤 Deploy를 누릅니다.
 3. 배포가 끝나면 화면에 나온 `https://…vercel.app` 주소를 방어전 1단계 카드에 붙여넣고 제출합니다. 저장소 주소나 설정 파일은 적지 않습니다.
 
-`/` 자료실은 `/api/training-notes` 서버 API에서 학습용 가상 메모 네 건을 받아 표시합니다. 이 API에는 로그인 기능이 없으므로 주소를 아는 누구나 같은 가상 자료를 읽을 수 있습니다. 실제 사용자 자료를 반환하지 않도록 API는 지정된 가상 메모만 허용합니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
+`/` 자료실은 Supabase Auth 로그인 후 `/api/training-notes` 서버 API에서 학습용 가상 메모 네 건을 받아 표시합니다. API는 `Authorization` 헤더의 Supabase access token을 `src/verify-login.mjs`로 검증하고, 인증되지 않은 요청에는 자료를 반환하지 않습니다. API는 지정된 가상 메모만 허용하며 `/data.json`에는 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
-첫 화면에는 별도의 Supabase Auth 이메일·비밀번호 로그인과 로그아웃 상태가 표시됩니다. 로그인하면 `/api/training-notes`에서 학습 기록을 가져와 표시하고, 로그아웃하면 기록 화면을 숨깁니다. 프로젝트 URL과 publishable key는 `public/index.html`의 `SUPABASE_URL` 및 `SUPABASE_PUBLISHABLE_KEY` 상수에서 설정합니다. 이 화면 전환은 자료 API를 보호하지 않으며 API 주소는 여전히 공개입니다.
+첫 화면에는 별도의 Supabase Auth 이메일·비밀번호 로그인과 로그아웃 상태가 표시됩니다. 로그인하면 SDK가 제공한 access token을 `/api/training-notes`에 보내고, 로그아웃하면 기록 화면을 숨깁니다. 프로젝트 URL과 publishable key는 `public/index.html`의 `SUPABASE_URL` 및 `SUPABASE_PUBLISHABLE_KEY` 상수에서 설정합니다. `aleph.config.json`의 `identityProvider`에는 검증에 쓰는 Supabase issuer, `authenticated` audience, JWKS URL을 둡니다. 비밀키는 `SUPABASE_SECRET_KEY` 서버 환경변수로만 설정합니다.
 
 ## 시작 틀의 자동 처리
 
@@ -18,11 +18,11 @@
 
 `aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다.
 
-`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 지정된 네 가상 메모만 반환합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 변수를 설정하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다. API는 현재 공개 주소이며 로그인/접근제어는 이 단계 범위에 포함되지 않습니다.
+`api/training-notes.js`는 Supabase access token이 검증된 뒤에만 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽어 지정된 네 가상 메모를 반환합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 변수를 설정하세요. `SUPABASE_SECRET_KEY`는 공식 설정 화면에만 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. API에는 HTTPS로 직접 요청할 수 있지만 토큰이 없거나 유효하지 않으면 자료를 반환하지 않습니다.
 
 기존 `20261207120700_move_training_notes.sql`을 실행한 뒤에도 API의 읽기가 실패하면 `has_table_privilege('service_role', 'public.training_notes', 'SELECT')` 확인 결과가 `false`인지 점검하세요. 이미 실행한 migration을 수정하거나 다시 실행하지 말고, 새 `supabase/migrations/20261207150000_grant_training_notes_service_role.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 migration은 RLS를 계속 켜 두고 `PUBLIC`, `anon`, `authenticated`, `service_role`의 테이블 권한을 먼저 모두 철회한 뒤 `service_role`에만 `SELECT`를 부여합니다. 2026-12-07 사용자 제공 Supabase 화면에서 migration 실행 성공, `service_role` SELECT `true`, `anon` 및 `authenticated` SELECT `false`, RLS `true`를 확인했습니다.
 
-`npm run bundle`의 자기 점검은 `/api/training-notes`를 비로그인으로 요청해 응답 건수만 기록합니다. 이는 심판 판정이 아닙니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 자료 API는 설정 오류를 반환합니다.
+`npm run bundle`의 자기 점검은 `/api/training-notes`를 비로그인으로 요청해 실제 HTTP 상태와 반환 자료 건수만 기록합니다. 이는 심판 판정이 아닙니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 자료 API는 설정 오류를 반환합니다.
 
 ## 가상 메모 문구 노출 확인
 
@@ -79,7 +79,7 @@ foreach ($path in @('/', '/data.json', '/aleph.json')) {
 }
 ```
 
-2026-12-07 사용자 제공 확인 결과: Preview `https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app` 첫 화면에 카드 네 건이 표시되고, 같은 Preview의 `/data.json` 응답은 `{"notes":[]}`, `/api/training-notes` 응답은 가상 메모 네 건입니다. 현재 최신 Production 배포와 그 URL은 미확인입니다.
+2026-12-07 사용자 제공 확인 결과(인증 적용 전): Preview `https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app` 첫 화면에 카드 네 건이 표시되고, 같은 Preview의 `/data.json` 응답은 `{"notes":[]}`, `/api/training-notes` 응답은 가상 메모 네 건입니다. 이 관찰은 API 토큰 검증을 적용하기 전 상태입니다.
 
 같은 날짜에 제공된 GitHub 검색 결과:
 
@@ -90,7 +90,7 @@ foreach ($path in @('/', '/data.json', '/aleph.json')) {
 
 ### 해석과 남은 약점
 
-`/data.json`은 공개 정적 경로이므로 로그인 없이 요청할 수 있습니다. 현재 파일의 `notes`가 비어 있어도 접근제어가 적용됐다는 뜻이 아닙니다. `/api/training-notes` 역시 공개 주소이며 비로그인 요청에 가상 메모 네 건을 반환하므로 비밀 자료를 넣지 마세요. GitHub 기본 브랜치 검색에서 과거 문구가 발견됐고, 새 Preview 결과만으로 Production이나 과거 배포의 상태를 판단할 수 없습니다. 과거 공개 파일, 이전 배포 및 저장소 이력이 남아 있는 동안 과거 노출이 해소됐다고 볼 수 없습니다.
+`/data.json`은 공개 정적 경로이므로 로그인 없이 요청할 수 있으며, 빈 `notes` 목록은 그 경로의 접근제어를 뜻하지 않습니다. 현재 `/api/training-notes`는 Supabase access token을 검증하지만, 이전 Preview·GitHub 커밋의 공개 흔적은 별도로 남을 수 있습니다. 과거 공개 파일과 배포 상태는 현재 API 검증과 구분해 확인하세요.
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 

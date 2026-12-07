@@ -30,9 +30,7 @@ export async function runAttackChecks(config) {
   }
   return [{
     attackId: 'anonymous_training_notes_read',
-    expected: '비로그인 API가 가상 메모 4건을 반환',
-    observed: response.ok
-      ? `비로그인 API 응답 ${noteCount}건 (HTTP ${response.status})`
-      : `비로그인 API 요청 실패 (HTTP ${response.status})`,
+    expected: '비로그인 API 요청은 자료 없이 인증 거부',
+    observed: `비로그인 API HTTP ${response.status}, 자료 ${noteCount}건`,
   }];
 }
