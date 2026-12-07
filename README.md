@@ -10,6 +10,8 @@
 
 `/` 자료실은 `/api/training-notes` 서버 API에서 학습용 가상 메모 네 건을 받아 표시합니다. 이 API에는 로그인 기능이 없으므로 주소를 아는 누구나 같은 가상 자료를 읽을 수 있습니다. 실제 사용자 자료를 반환하지 않도록 API는 지정된 가상 메모만 허용합니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
+첫 화면에는 별도의 Supabase Auth 이메일·비밀번호 로그인과 로그아웃 상태가 표시됩니다. 프로젝트 URL과 publishable key는 `public/index.html`의 `SUPABASE_URL` 및 `SUPABASE_PUBLISHABLE_KEY` 상수에서 설정합니다. 로그인 화면은 자료 API의 접근을 제한하지 않습니다.
+
 ## 시작 틀의 자동 처리
 
 `vercel.json`은 정적 결과물 `public`을 배포합니다. 빌드 명령 `npm run build`는 Vercel이 제공하는 GitHub 저장소 소유자·이름, 커밋 SHA, 배포 URL을 검증하고 `public/aleph.json`을 생성합니다. 이 값이 없으면 빌드가 실패하므로, 성공한 것처럼 빈 주소를 내보내지 않습니다. `aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포된 자료를 따로 대조해야 합니다.
