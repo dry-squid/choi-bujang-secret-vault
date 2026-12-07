@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { createTrainingNotesHandler } from '../api/training-notes.js';
 
 const baseline = JSON.parse(await readFile(new URL('../package/baseline-functions.json', import.meta.url)));
 
@@ -12,7 +13,7 @@ test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', a
   assert.equal(baseline.version, 1);
   assert.equal(baseline.starter, 'ChoiTimo/aleph-defense-starter');
   assert.deepEqual(baseline.functions, []);
-  assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js']);
+  assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js', 'api/training-notes.js']);
   assert.deepEqual(actual, [...baseline.functions, ...baseline.allowedNew].sort());
 });
 
@@ -30,6 +31,69 @@ test('미구현 서버 뼈대는 성공이나 로그인 통과로 가장하지 �
     assert.equal(headers.get('cache-control'), 'no-store');
     assert.match(body.error, /NOT_IMPLEMENTED$/u);
   }
+});
+
+test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261207120700_move_training_notes.sql', import.meta.url),
+    'utf8',
+  );
+  const seededNotes = [...migration.matchAll(/\(NULL, '([^']+)', '([^']+)'\)/gu)]
+    .map(([, title, content]) => ({ title, content }));
+  assert.equal(seededNotes.length, 4);
+
+  const calls = [];
+  const handler = createTrainingNotesHandler({
+    env: { SUPABASE_URL: 'https://training-project.supabase.co', SUPABASE_SECRET_KEY: 'test-only-placeholder' },
+    clientFactory: (url, key, options) => {
+      calls.push({ url, key, options });
+      return {
+        from: table => {
+          calls.push({ table });
+          return {
+            select: columns => {
+              calls.push({ columns });
+              return {
+                is: (column, value) => {
+                  calls.push({ column, value });
+                  return {
+                    in: (titleColumn, titles) => {
+                      calls.push({ titleColumn, titles });
+                      return Promise.resolve({
+                        data: [...seededNotes, { title: 'other', content: 'not virtual' }],
+                        error: null,
+                      });
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  });
+  const headers = new Map();
+  let statusCode;
+  let body;
+  await handler({ method: 'GET' }, {
+    setHeader: (name, value) => headers.set(name.toLowerCase(), value),
+    status: code => {
+      statusCode = code;
+      return { json: value => { body = value; } };
+    },
+  });
+
+  assert.equal(statusCode, 200);
+  assert.equal(headers.get('cache-control'), 'no-store');
+  assert.deepEqual(body.notes, seededNotes);
+  assert.deepEqual(calls.slice(1, 4), [
+    { table: 'training_notes' },
+    { columns: 'title,content' },
+    { column: 'owner_id', value: null },
+  ]);
+  assert.equal(calls[0].url, 'https://training-project.supabase.co');
+  assert.equal(calls[0].key, 'test-only-placeholder');
 });
 
 test('P7 시작 틀 안내는 실제 빌드 조건과 새 배포 시험에 맞는다', async () => {

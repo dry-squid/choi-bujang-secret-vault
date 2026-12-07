@@ -3,19 +3,11 @@ import { resolve } from 'node:path';
 import { deploymentIdentity } from './deployment-identity.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-const source = resolve(root, 'data.json');
-const output = resolve(root, 'public', 'data.json');
 const config = JSON.parse(await readFile(resolve(root, 'aleph.config.json'), 'utf8'));
-if (config.step !== 1) {
-  throw new Error('1단계 이후에는 공개 data.json 복사를 끝내고 보호된 자료 API로 바꾸세요.');
-}
-const data = JSON.parse(await readFile(source, 'utf8'));
-if (!Array.isArray(data.notes) || data.notes.length !== 0) {
-  throw new Error('실습용 공개 자료 형식을 확인하세요. 실제 학생 자료를 넣으면 안 됩니다.');
+if (config.step !== 2) {
+  throw new Error('이 빌드는 2단계 자료 API 설정을 확인합니다.');
 }
 await mkdir(resolve(root, 'public'), { recursive: true });
-await writeFile(output, `${JSON.stringify({ notes: [] }, null, 2)}\n`, 'utf8');
-console.log('공개 메모 없이 public/data.json을 생성했습니다.');
 if (!process.argv.includes('--local')) {
   const identity = deploymentIdentity(process.env, config);
   await writeFile(resolve(root, 'public', 'aleph.json'),

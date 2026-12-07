@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BYTE BACK | 점령된 자료실</title>
+  <title>BYTE BACK | 학습 자료실</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
     body { margin: 0; min-height: 100vh; background: #101a28; color: #ecf4ff; }
@@ -23,8 +23,30 @@
     <div class="eyebrow">BYTE BACK · 학습 자료실</div>
     <h1>학습 자료실</h1>
     <p>학습용 메모는 데이터베이스로 옮겼으며 공개 정적 파일에는 기록을 포함하지 않습니다.</p>
-    <div class="notice">이 정적 자료실에는 공개된 메모가 없습니다.</div>
-    <ul id="notes" aria-live="polite"><li>공개 메모 없음</li></ul>
+    <div class="notice">서버 API에서 학습용 가상 메모를 불러옵니다. 이 API는 로그인 없이 공개됩니다.</div>
+    <ul id="notes" aria-live="polite"><li>자료를 불러오는 중입니다.</li></ul>
   </main>
+  <script type="module">
+    const list = document.querySelector('#notes');
+    try {
+      const response = await fetch('/api/training-notes', { cache: 'no-store' });
+      if (!response.ok) throw new Error('학습 자료를 불러오지 못했습니다.');
+      const data = await response.json();
+      if (!Array.isArray(data.notes)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
+      list.replaceChildren(...data.notes.map(note => {
+        const item = document.createElement('li');
+        const title = document.createElement('strong');
+        const content = document.createElement('span');
+        title.textContent = note.title;
+        content.textContent = note.content;
+        item.append(title, content);
+        return item;
+      }));
+    } catch (error) {
+      const item = document.createElement('li');
+      item.textContent = error.message;
+      list.replaceChildren(item);
+    }
+  </script>
 </body>
 </html>
