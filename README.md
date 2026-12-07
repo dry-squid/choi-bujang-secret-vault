@@ -1,6 +1,6 @@
 # BYTE BACK 방어전 시작 틀 R5
 
-이 저장소는 1단계에서 학생 본인이 GitHub 저장소와 Vercel 배포를 만드는 출발점입니다. 포함된 메모 네 건은 가상 자료입니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
+이 저장소는 학생 본인이 GitHub 저장소와 Vercel 배포를 만드는 출발점입니다. 학습용 가상 메모 네 건은 `supabase/migrations/20261207120700_move_training_notes.sql`에서 데이터베이스로 옮깁니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
 
 ## 학생이 하는 일: 세 걸음
 
@@ -8,7 +8,7 @@
 2. 방어전 1단계 카드의 **Deploy** 버튼을 누릅니다. Vercel에 GitHub로 로그인하고, 새 저장소가 **본인 계정의 Public 저장소**인지 확인한 뒤 Deploy를 누릅니다.
 3. 배포가 끝나면 화면에 나온 `https://…vercel.app` 주소를 방어전 1단계 카드에 붙여넣고 제출합니다. 저장소 주소나 설정 파일은 적지 않습니다.
 
-배포가 끝나면 `/`에서 점령된 가상 자료실을 볼 수 있습니다. `/data.json`에는 같은 가상 메모가 공개됩니다. 이 공개 상태를 확인하는 것이 1단계의 출발점입니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
+배포가 끝나면 `/`에서 공개 메모가 없는 자료실을 볼 수 있습니다. `/data.json`은 빈 `notes` 목록만 반환하며 학습용 가상 메모는 SQL seed 파일에만 있습니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
 ## 시작 틀의 자동 처리
 
@@ -16,7 +16,68 @@
 
 `aleph.config.json`의 `repoUrl`과 `publicAppUrl`은 이전 제출 묶음 방식의 자리표시자입니다. 1단계에서는 학생이 편집하지 않습니다. 2단계 이후 코딩 도구가 필요한 설정과 보호 기능을 단계별로 작성합니다. `npm run bundle`과 `bundle-notes.json`도 1단계의 세 걸음에는 포함되지 않습니다.
 
-로컬에서 가상 화면만 확인할 때는 `npm run build -- --local`을 사용합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다. 저장소의 `src/attack-check.mjs`는 실제 배포가 된 뒤 `/data.json`을 비로그인으로 요청해 공개 가상 메모의 확인 표시를 읽습니다.
+로컬에서 화면과 정적 파일을 생성할 때는 `npm run build -- --local`을 사용합니다. 빌드는 `data.json`에 메모가 없는지 확인하고 `public/data.json`을 빈 목록으로 생성합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다.
+
+## 가상 메모 문구 노출 확인
+
+다음 네 문구를 그대로 검색합니다.
+
+- `실습용 가상 과제 기록`
+- `실습용 가상 포트폴리오 기록`
+- `실습용 가상 리추얼 기록`
+- `실습용 가상 행정 기록`
+
+### GitHub 기본 브랜치 파일
+
+저장소 루트에서 원격 최신 기본 브랜치를 읽기 전용으로 가져온 뒤, 가져온 커밋의 추적 파일을 검색합니다.
+
+```powershell
+git fetch origin +refs/heads/main:refs/remotes/origin/main
+git rev-parse origin/main
+git grep -n -F `
+  -e '실습용 가상 과제 기록' `
+  -e '실습용 가상 포트폴리오 기록' `
+  -e '실습용 가상 리추얼 기록' `
+  -e '실습용 가상 행정 기록' `
+  origin/main -- .
+```
+
+`git rev-parse`가 출력한 커밋 SHA를 결과와 함께 기록합니다. 2026-12-07 확인에서는 `dry-squid/choi-bujang-secret-vault`의 기본 브랜치 `main`, 커밋 `07a8010ae9d43dd45ec328fc44250a9e11703f92`를 검색했고, 네 문구 모두 `data.json`과 `public/data.json`에서 각각 발견됐습니다(총 8건). 과거 공개 파일이 GitHub 기본 브랜치에 남아 있습니다.
+
+### 현재 배포 파일
+
+Vercel 프로젝트의 **Deployments**에서 최신 **Production** 배포와 그 배포에 연결된 정확한 도메인을 확인합니다. `aleph.config.json`의 자리표시자 URL은 사용하지 않습니다. 정확한 도메인을 확인한 뒤 아래 PowerShell을 실행해 정적 페이지와 공개 JSON 파일을 각각 확인합니다.
+
+```powershell
+$baseUrl = 'https://<Vercel에서 확인한 정확한 Production 도메인>'
+$phrases = @(
+  '실습용 가상 과제 기록',
+  '실습용 가상 포트폴리오 기록',
+  '실습용 가상 리추얼 기록',
+  '실습용 가상 행정 기록'
+)
+foreach ($path in @('/', '/data.json', '/aleph.json')) {
+  $url = $baseUrl.TrimEnd('/') + $path
+  $body = curl.exe --fail --silent --show-error --location $url
+  if ($LASTEXITCODE -ne 0) {
+    Write-Output "FETCH FAILED: $url"
+    continue
+  }
+  $text = $body -join "`n"
+  $found = @($phrases | Where-Object { $text.Contains($_) })
+  if ($found.Count -eq 0) {
+    Write-Output "NO MATCH: $url"
+  } else {
+    $found | ForEach-Object { Write-Output "MATCH: $url : $_" }
+  }
+}
+```
+
+2026-12-07 기준으로 배포 검사는 미실행입니다. 저장소에는 실제 배포 도메인이 없고 `aleph.config.json`의 `publicAppUrl`은 예시 자리표시자이며, 생성된 `public/aleph.json`도 없습니다. 따라서 현재 배포 URL과 검색 결과를 확인하지 않았습니다.
+
+### 해석과 남은 약점
+
+`/data.json`은 공개 정적 경로이므로 로그인 없이 요청할 수 있습니다. 현재 파일의 `notes`가 비어 있어도 접근제어가 적용됐다는 뜻이 아니며, 이전에 공개된 메모나 과거 노출이 해소됐다는 뜻도 아닙니다. 위 GitHub 검색에서 과거 문구가 기본 브랜치 파일에 남아 있는 것을 확인했습니다. 현재 배포와 이전 배포는 정확한 배포 URL을 확인하기 전까지 미확인으로 두며, 이전 배포에 남은 파일과 저장소 이력은 이 변경으로 삭제되지 않습니다.
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 
