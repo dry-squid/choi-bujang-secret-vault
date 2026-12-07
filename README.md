@@ -10,7 +10,7 @@
 
 `/` 자료실은 `/api/training-notes` 서버 API에서 학습용 가상 메모 네 건을 받아 표시합니다. 이 API에는 로그인 기능이 없으므로 주소를 아는 누구나 같은 가상 자료를 읽을 수 있습니다. 실제 사용자 자료를 반환하지 않도록 API는 지정된 가상 메모만 허용합니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
-첫 화면에는 별도의 Supabase Auth 이메일·비밀번호 로그인과 로그아웃 상태가 표시됩니다. 프로젝트 URL과 publishable key는 `public/index.html`의 `SUPABASE_URL` 및 `SUPABASE_PUBLISHABLE_KEY` 상수에서 설정합니다. 로그인 화면은 자료 API의 접근을 제한하지 않습니다.
+첫 화면에는 별도의 Supabase Auth 이메일·비밀번호 로그인과 로그아웃 상태가 표시됩니다. 로그인하면 `/api/training-notes`에서 학습 기록을 가져와 표시하고, 로그아웃하면 기록 화면을 숨깁니다. 프로젝트 URL과 publishable key는 `public/index.html`의 `SUPABASE_URL` 및 `SUPABASE_PUBLISHABLE_KEY` 상수에서 설정합니다. 이 화면 전환은 자료 API를 보호하지 않으며 API 주소는 여전히 공개입니다.
 
 ## 시작 틀의 자동 처리
 

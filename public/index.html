@@ -15,6 +15,7 @@
     .auth-panel { margin: 26px 0; padding: 20px; border: 1px solid #51667c; border-radius: 14px; background: #1a2a3d; }
     .auth-panel h2 { margin: 0 0 12px; }
     .auth-form { display: grid; gap: 12px; }
+    .auth-form[hidden] { display: none; }
     .auth-form label { display: grid; gap: 6px; color: #bfd0e5; }
     .auth-form input { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #71869b; border-radius: 8px; background: #101a28; color: #ecf4ff; font: inherit; }
     .auth-panel button { justify-self: start; padding: 10px 15px; border: 0; border-radius: 8px; background: #8ad8df; color: #101a28; font: inherit; font-weight: 700; cursor: pointer; }
@@ -22,6 +23,7 @@
     .auth-status { margin: 0 0 12px; color: #8ad8df; }
     .auth-error { margin: 12px 0 0; color: #ffb8c2; }
     .auth-help { margin: 12px 0 0; font-size: 14px; }
+    .records[hidden] { display: none; }
     ul { list-style: none; display: grid; gap: 12px; padding: 0; }
     li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
     strong { display: block; font-size: 18px; margin-bottom: 5px; }
@@ -52,8 +54,12 @@
       <p id="auth-error" class="auth-error" role="alert" hidden></p>
       <p id="auth-help" class="auth-help">이 화면은 Project URL과 publishable key로 Supabase Auth에 연결합니다. 로그인은 자료 API를 보호하지 않습니다.</p>
     </section>
-    <div class="notice">서버 API에서 학습용 가상 메모를 불러옵니다. 이 API는 로그인 없이 공개됩니다.</div>
-    <ul id="notes" aria-live="polite"><li>자료를 불러오는 중입니다.</li></ul>
+    <section id="records" class="records" aria-labelledby="records-heading" hidden>
+      <h2 id="records-heading">학습 기록</h2>
+      <p id="records-status" class="auth-status" role="status" aria-live="polite"></p>
+      <div class="notice">로그인 후 서버 API에서 학습용 가상 메모를 불러옵니다. API 주소 자체는 로그인 없이 공개됩니다.</div>
+      <ul id="notes" aria-live="polite"></ul>
+    </section>
   </main>
   <script type="module">
     const SUPABASE_URL = 'https://ameazrqagbqeahbxeaou.supabase.co';
@@ -65,7 +71,12 @@
     const authHelp = document.querySelector('#auth-help');
     const signedInPanel = document.querySelector('#auth-signed-in');
     const authUser = document.querySelector('#auth-user');
+    const recordsSection = document.querySelector('#records');
+    const recordsStatus = document.querySelector('#records-status');
+    const notesList = document.querySelector('#notes');
     let supabase;
+    let activeUserId = null;
+    let notesRequest;
 
     function showAuthError(message) {
       authError.textContent = message;
@@ -84,6 +95,56 @@
       signedInPanel.hidden = !signedIn;
       authStatus.textContent = signedIn ? '로그인됨' : '로그아웃 상태';
       authUser.textContent = signedIn ? `로그인 계정: ${user.email ?? '이메일 정보 없음'}` : '';
+
+      const userId = user?.id ?? null;
+      if (userId === activeUserId) return;
+      activeUserId = userId;
+      notesRequest?.abort();
+      notesRequest = undefined;
+
+      if (!user) {
+        recordsSection.hidden = true;
+        recordsStatus.textContent = '';
+        notesList.replaceChildren();
+        return;
+      }
+
+      recordsSection.hidden = false;
+      recordsStatus.textContent = '기록을 불러오는 중입니다.';
+      notesList.replaceChildren();
+      void loadTrainingNotes(userId);
+      recordsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function loadTrainingNotes(userId) {
+      const controller = new AbortController();
+      notesRequest = controller;
+      try {
+        const response = await fetch('/api/training-notes', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error ?? `자료 API 요청 실패 (${response.status})`);
+        }
+        if (!Array.isArray(data.notes)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
+        if (activeUserId !== userId) return;
+        notesList.replaceChildren(...data.notes.map(note => {
+          const item = document.createElement('li');
+          const title = document.createElement('strong');
+          const content = document.createElement('span');
+          title.textContent = note.title;
+          content.textContent = note.content;
+          item.append(title, content);
+          return item;
+        }));
+        recordsStatus.textContent = `학습 기록 ${data.notes.length}건을 불러왔습니다.`;
+      } catch (error) {
+        if (error.name === 'AbortError' || activeUserId !== userId) return;
+        notesList.replaceChildren();
+        recordsStatus.textContent = `기록을 불러오지 못했습니다: ${error.message}`;
+      }
     }
 
     async function initializeAuth() {
@@ -139,27 +200,6 @@
     });
 
     void initializeAuth();
-
-    const list = document.querySelector('#notes');
-    try {
-      const response = await fetch('/api/training-notes', { cache: 'no-store' });
-      if (!response.ok) throw new Error('학습 자료를 불러오지 못했습니다.');
-      const data = await response.json();
-      if (!Array.isArray(data.notes)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
-      list.replaceChildren(...data.notes.map(note => {
-        const item = document.createElement('li');
-        const title = document.createElement('strong');
-        const content = document.createElement('span');
-        title.textContent = note.title;
-        content.textContent = note.content;
-        item.append(title, content);
-        return item;
-      }));
-    } catch (error) {
-      const item = document.createElement('li');
-      item.textContent = error.message;
-      list.replaceChildren(item);
-    }
   </script>
 </body>
 </html>
