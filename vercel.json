@@ -3,6 +3,12 @@
   "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/api/training-notes/:id",
+      "destination": "/api/training-notes?id=:id"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

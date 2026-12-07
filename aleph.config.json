@@ -1,11 +1,21 @@
 {
-  "step": 2,
+  "step": 3,
   "repoUrl": "https://github.com/dry-squid/choi-bujang-secret-vault",
   "publicAppUrl": "https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app",
   "sampleMarker": "SAMPLE_NOTE_1",
   "judgeIssuer": "https://aleph-judge-production.up.railway.app/defense/judge",
-  "identityProvider": null,
-  "allowedRoutes": [],
+  "identityProvider": {
+    "issuer": "https://ameazrqagbqeahbxeaou.supabase.co/auth/v1",
+    "jwksUrl": "https://ameazrqagbqeahbxeaou.supabase.co/auth/v1/.well-known/jwks.json",
+    "audience": "authenticated"
+  },
+  "allowedRoutes": [
+    { "method": "GET", "path": "/api/training-notes" },
+    { "method": "POST", "path": "/api/training-notes" },
+    { "method": "GET", "path": "/api/training-notes/:id" },
+    { "method": "PUT", "path": "/api/training-notes/:id" },
+    { "method": "DELETE", "path": "/api/training-notes/:id" }
+  ],
   "originalApiUrl": null,
   "restoreRoute": null
 }

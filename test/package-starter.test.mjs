@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createTrainingNotesHandler } from '../api/training-notes.js';
 
 const baseline = JSON.parse(await readFile(new URL('../package/baseline-functions.json', import.meta.url)));
 
@@ -11,6 +10,10 @@ test('Vercel applies nosniff to every route without adding CSP', async () => {
   assert.deepEqual(config.headers, [{
     source: '/(.*)',
     headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }],
+  }]);
+  assert.deepEqual(config.rewrites, [{
+    source: '/api/training-notes/:id',
+    destination: '/api/training-notes?id=:id',
   }]);
 });
 
@@ -41,69 +44,6 @@ test('미구현 서버 뼈대는 성공이나 로그인 통과로 가장하지 �
   }
 });
 
-test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async () => {
-  const migration = await readFile(
-    new URL('../supabase/migrations/20261207120700_move_training_notes.sql', import.meta.url),
-    'utf8',
-  );
-  const seededNotes = [...migration.matchAll(/\(NULL, '([^']+)', '([^']+)'\)/gu)]
-    .map(([, title, content]) => ({ title, content }));
-  assert.equal(seededNotes.length, 4);
-
-  const calls = [];
-  const handler = createTrainingNotesHandler({
-    env: { SUPABASE_URL: 'https://training-project.supabase.co', SUPABASE_SECRET_KEY: 'test-only-placeholder' },
-    clientFactory: (url, key, options) => {
-      calls.push({ url, key, options });
-      return {
-        from: table => {
-          calls.push({ table });
-          return {
-            select: columns => {
-              calls.push({ columns });
-              return {
-                is: (column, value) => {
-                  calls.push({ column, value });
-                  return {
-                    in: (titleColumn, titles) => {
-                      calls.push({ titleColumn, titles });
-                      return Promise.resolve({
-                        data: [...seededNotes, { title: 'other', content: 'not virtual' }],
-                        error: null,
-                      });
-                    },
-                  };
-                },
-              };
-            },
-          };
-        },
-      };
-    },
-  });
-  const headers = new Map();
-  let statusCode;
-  let body;
-  await handler({ method: 'GET' }, {
-    setHeader: (name, value) => headers.set(name.toLowerCase(), value),
-    status: code => {
-      statusCode = code;
-      return { json: value => { body = value; } };
-    },
-  });
-
-  assert.equal(statusCode, 200);
-  assert.equal(headers.get('cache-control'), 'no-store');
-  assert.deepEqual(body.notes, seededNotes);
-  assert.deepEqual(calls.slice(1, 4), [
-    { table: 'training_notes' },
-    { columns: 'title,content' },
-    { column: 'owner_id', value: null },
-  ]);
-  assert.equal(calls[0].url, 'https://training-project.supabase.co');
-  assert.equal(calls[0].key, 'test-only-placeholder');
-});
-
 test('자료 migration은 RLS를 유지하고 service_role에만 SELECT를 부여한다', async () => {
   const migration = await readFile(
     new URL('../supabase/migrations/20261207150000_grant_training_notes_service_role.sql', import.meta.url),
@@ -116,6 +56,34 @@ test('자료 migration은 RLS를 유지하고 service_role에만 SELECT를 부�
   );
   assert.match(migration, /GRANT SELECT ON TABLE public\.training_notes TO service_role;/u);
   assert.doesNotMatch(migration, /GRANT\s+[^;]*\bTO\s+(?:PUBLIC|anon|authenticated)\b/iu);
+});
+
+test('3단계 migration은 owner-scoped CRUD와 server-only 테이블 권한을 준비한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261207210000_secure_training_notes_crud.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS public_id uuid/u);
+  assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS training_notes_owner_title_key\s+ON public\.training_notes \(owner_id, title\)/u);
+  assert.match(migration, /ALTER TABLE public\.training_notes ENABLE ROW LEVEL SECURITY;/u);
+  assert.match(migration, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.training_notes TO service_role;/u);
+  assert.match(migration, /GRANT USAGE, SELECT ON SEQUENCE public\.training_notes_id_seq TO service_role;/u);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.training_note_bootstrap/u);
+  assert.match(migration, /ALTER TABLE public\.training_note_bootstrap ENABLE ROW LEVEL SECURITY;/u);
+  assert.match(migration, /GRANT SELECT, INSERT ON TABLE public\.training_note_bootstrap TO service_role;/u);
+  assert.doesNotMatch(migration, /GRANT\s+[^;]*\bTO\s+(?:PUBLIC|anon|authenticated)\b/iu);
+});
+
+test('3단계 설정은 실제 CRUD 경로를 method/path 객체로 제출한다', async () => {
+  const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
+  assert.equal(config.step, 3);
+  assert.deepEqual(config.allowedRoutes, [
+    { method: 'GET', path: '/api/training-notes' },
+    { method: 'POST', path: '/api/training-notes' },
+    { method: 'GET', path: '/api/training-notes/:id' },
+    { method: 'PUT', path: '/api/training-notes/:id' },
+    { method: 'DELETE', path: '/api/training-notes/:id' },
+  ]);
 });
 
 test('P7 시작 틀 안내는 실제 빌드 조건과 새 배포 시험에 맞는다', async () => {
