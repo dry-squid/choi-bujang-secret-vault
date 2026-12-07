@@ -18,6 +18,8 @@
 
 `api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 지정된 네 가상 메모만 반환합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 변수를 설정하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다. API는 현재 공개 주소이며 로그인/접근제어는 이 단계 범위에 포함되지 않습니다.
 
+기존 `20261207120700_move_training_notes.sql`을 실행한 뒤에도 API의 읽기가 실패하면 `has_table_privilege('service_role', 'public.training_notes', 'SELECT')` 확인 결과가 `false`인지 점검하세요. 이미 실행한 migration을 수정하거나 다시 실행하지 말고, 새 `supabase/migrations/20261207150000_grant_training_notes_service_role.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 migration은 RLS를 계속 켜 두고 `PUBLIC`, `anon`, `authenticated`, `service_role`의 테이블 권한을 먼저 모두 철회한 뒤 `service_role`에만 `SELECT`를 부여합니다. 실행 후 `service_role`의 SELECT가 `true`, `anon` 및 `authenticated`의 SELECT가 `false`, RLS가 `true`인지 확인하세요. 기존 migration과 마찬가지로 SQL Editor에서 실제 실행하기 전에는 권한 변경이 적용됐다고 볼 수 없습니다.
+
 `npm run bundle`의 자기 점검은 `/api/training-notes`를 비로그인으로 요청해 응답 건수만 기록합니다. 이는 심판 판정이 아닙니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 자료 API는 설정 오류를 반환합니다.
 
 ## 가상 메모 문구 노출 확인

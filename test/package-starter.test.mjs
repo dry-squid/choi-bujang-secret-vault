@@ -96,6 +96,20 @@ test('학습 자료 API는 DB의 허용된 가상 메모만 반환한다', async
   assert.equal(calls[0].key, 'test-only-placeholder');
 });
 
+test('자료 migration은 RLS를 유지하고 service_role에만 SELECT를 부여한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261207150000_grant_training_notes_service_role.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(migration, /ALTER TABLE public\.training_notes ENABLE ROW LEVEL SECURITY;/u);
+  assert.match(
+    migration,
+    /REVOKE ALL PRIVILEGES ON TABLE public\.training_notes\s+FROM PUBLIC, anon, authenticated, service_role;/u,
+  );
+  assert.match(migration, /GRANT SELECT ON TABLE public\.training_notes TO service_role;/u);
+  assert.doesNotMatch(migration, /GRANT\s+[^;]*\bTO\s+(?:PUBLIC|anon|authenticated)\b/iu);
+});
+
 test('P7 시작 틀 안내는 실제 빌드 조건과 새 배포 시험에 맞는다', async () => {
   const readme = await readFile(new URL('../package/README.md', import.meta.url), 'utf8');
   const selfCheck = await readFile(new URL('../package/SELF-CHECK.md', import.meta.url), 'utf8');
