@@ -18,12 +18,18 @@
     .auth-form[hidden] { display: none; }
     .auth-form label { display: grid; gap: 6px; color: #bfd0e5; }
     .auth-form input { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #71869b; border-radius: 8px; background: #101a28; color: #ecf4ff; font: inherit; }
-    .auth-panel button { justify-self: start; padding: 10px 15px; border: 0; border-radius: 8px; background: #8ad8df; color: #101a28; font: inherit; font-weight: 700; cursor: pointer; }
-    .auth-panel button:disabled { cursor: not-allowed; opacity: .6; }
+    .auth-panel button, .note-form button, .note-item-actions button { padding: 10px 15px; border: 0; border-radius: 8px; background: #8ad8df; color: #101a28; font: inherit; font-weight: 700; cursor: pointer; }
+    .auth-panel button:disabled, .note-form button:disabled, .note-item-actions button:disabled { cursor: not-allowed; opacity: .6; }
     .auth-status { margin: 0 0 12px; color: #8ad8df; }
     .auth-error { margin: 12px 0 0; color: #ffb8c2; }
     .auth-help { margin: 12px 0 0; font-size: 14px; }
     .records[hidden] { display: none; }
+    .note-form { display: grid; gap: 12px; margin: 20px 0; }
+    .note-form label { display: grid; gap: 6px; color: #bfd0e5; }
+    .note-form input, .note-form textarea { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #71869b; border-radius: 8px; background: #101a28; color: #ecf4ff; font: inherit; }
+    .note-actions, .note-item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .note-item-actions { margin-top: 12px; }
+    .note-content { white-space: pre-wrap; }
     ul { list-style: none; display: grid; gap: 12px; padding: 0; }
     li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
     strong { display: block; font-size: 18px; margin-bottom: 5px; }
@@ -58,6 +64,19 @@
       <h2 id="records-heading">학습 기록</h2>
       <p id="records-status" class="auth-status" role="status" aria-live="polite"></p>
       <div class="notice">서버 API는 Supabase access token을 확인하며, 인증되지 않은 요청에는 기록을 제공하지 않습니다.</div>
+      <form id="note-form" class="note-form">
+        <label for="note-title">제목
+          <input id="note-title" name="title" type="text" required>
+        </label>
+        <label for="note-body">내용
+          <textarea id="note-body" name="body" rows="4" required></textarea>
+        </label>
+        <div class="note-actions">
+          <button id="note-submit" type="submit">기록 추가</button>
+          <button id="note-cancel" type="button" hidden>취소</button>
+        </div>
+      </form>
+      <p id="notes-error" class="auth-error" role="alert" hidden></p>
       <ul id="notes" aria-live="polite"></ul>
     </section>
   </main>
@@ -74,8 +93,16 @@
     const recordsSection = document.querySelector('#records');
     const recordsStatus = document.querySelector('#records-status');
     const notesList = document.querySelector('#notes');
+    const noteForm = document.querySelector('#note-form');
+    const noteTitle = document.querySelector('#note-title');
+    const noteBody = document.querySelector('#note-body');
+    const noteSubmit = document.querySelector('#note-submit');
+    const noteCancel = document.querySelector('#note-cancel');
+    const notesError = document.querySelector('#notes-error');
     let supabase;
     let activeUserId = null;
+    let activeSession = null;
+    let editingNoteId = null;
     let notesRequest;
 
     function showAuthError(message) {
@@ -91,6 +118,7 @@
     function renderAuthState(session) {
       const user = session?.user;
       const signedIn = Boolean(user);
+      activeSession = signedIn ? session : null;
       authForm.hidden = signedIn;
       signedInPanel.hidden = !signedIn;
       authStatus.textContent = signedIn ? '로그인됨' : '로그아웃 상태';
@@ -105,7 +133,10 @@
       if (!user) {
         recordsSection.hidden = true;
         recordsStatus.textContent = '';
+        notesError.textContent = '';
+        notesError.hidden = true;
         notesList.replaceChildren();
+        resetNoteForm();
         return;
       }
 
@@ -116,41 +147,118 @@
         recordsStatus.textContent = 'Supabase 인증 토큰을 찾을 수 없습니다.';
         return;
       }
-      void loadTrainingNotes(userId, session.access_token);
+      void loadTrainingNotes(userId);
       recordsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    async function loadTrainingNotes(userId, accessToken) {
+    function resetNoteForm() {
+      noteForm.reset();
+      editingNoteId = null;
+      noteSubmit.textContent = '기록 추가';
+      noteCancel.hidden = true;
+    }
+
+    async function callNotesApi(path, method = 'GET', note, signal) {
+      const accessToken = activeSession?.access_token;
+      if (typeof accessToken !== 'string' || !accessToken) {
+        throw new Error('Supabase 인증 토큰을 찾을 수 없습니다.');
+      }
+      const headers = { Authorization: `Bearer ${accessToken}` };
+      const options = { method, cache: 'no-store', headers };
+      if (signal) options.signal = signal;
+      if (note !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(note);
+      }
+      const response = await fetch(path, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? `자료 API 요청 실패 (${response.status})`);
+      return data;
+    }
+
+    async function loadTrainingNotes(userId) {
+      notesRequest?.abort();
       const controller = new AbortController();
       notesRequest = controller;
+      recordsStatus.textContent = '기록을 불러오는 중입니다.';
       try {
-        const response = await fetch('/api/training-notes', {
-          cache: 'no-store',
-          headers: { Authorization: `Bearer ${accessToken}` },
-          signal: controller.signal,
-        });
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error ?? `자료 API 요청 실패 (${response.status})`);
-        }
-        if (!Array.isArray(data.notes)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
+        const data = await callNotesApi('/api/training-notes', 'GET', undefined, controller.signal);
+        if (!Array.isArray(data)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
         if (activeUserId !== userId) return;
-        notesList.replaceChildren(...data.notes.map(note => {
+        notesList.replaceChildren(...data.map(note => {
           const item = document.createElement('li');
           const title = document.createElement('strong');
           const content = document.createElement('span');
+          const actions = document.createElement('div');
+          const edit = document.createElement('button');
+          const remove = document.createElement('button');
           title.textContent = note.title;
-          content.textContent = note.content;
-          item.append(title, content);
+          content.className = 'note-content';
+          content.textContent = note.body;
+          actions.className = 'note-item-actions';
+          edit.type = 'button';
+          edit.textContent = '수정';
+          edit.addEventListener('click', () => {
+            editingNoteId = note.id;
+            noteTitle.value = note.title;
+            noteBody.value = note.body;
+            noteSubmit.textContent = '변경 저장';
+            noteCancel.hidden = false;
+            noteForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          remove.type = 'button';
+          remove.textContent = '삭제';
+          remove.addEventListener('click', async () => {
+            if (!window.confirm('이 기록을 삭제할까요?')) return;
+            notesError.textContent = '';
+            notesError.hidden = true;
+            try {
+              await callNotesApi(`/api/training-notes/${encodeURIComponent(note.id)}`, 'DELETE');
+              if (editingNoteId === note.id) resetNoteForm();
+              if (activeUserId) await loadTrainingNotes(activeUserId);
+            } catch (error) {
+              notesError.textContent = error.message;
+              notesError.hidden = false;
+            }
+          });
+          actions.append(edit, remove);
+          item.append(title, content, actions);
           return item;
         }));
-        recordsStatus.textContent = `학습 기록 ${data.notes.length}건을 불러왔습니다.`;
+        recordsStatus.textContent = `학습 기록 ${data.length}건을 불러왔습니다.`;
       } catch (error) {
         if (error.name === 'AbortError' || activeUserId !== userId) return;
         notesList.replaceChildren();
         recordsStatus.textContent = `기록을 불러오지 못했습니다: ${error.message}`;
+      } finally {
+        if (notesRequest === controller) notesRequest = undefined;
       }
     }
+
+    noteForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      notesError.textContent = '';
+      notesError.hidden = true;
+      noteSubmit.disabled = true;
+      const path = editingNoteId
+        ? `/api/training-notes/${encodeURIComponent(editingNoteId)}`
+        : '/api/training-notes';
+      try {
+        await callNotesApi(path, editingNoteId ? 'PUT' : 'POST', {
+          title: noteTitle.value,
+          body: noteBody.value,
+        });
+        resetNoteForm();
+        if (activeUserId) await loadTrainingNotes(activeUserId);
+      } catch (error) {
+        notesError.textContent = error.message;
+        notesError.hidden = false;
+      } finally {
+        noteSubmit.disabled = false;
+      }
+    });
+
+    noteCancel.addEventListener('click', resetNoteForm);
 
     async function initializeAuth() {
       if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {

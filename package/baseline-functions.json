@@ -2,5 +2,10 @@
   "version": 1,
   "starter": "ChoiTimo/aleph-defense-starter",
   "functions": [],
-  "allowedNew": ["api/ai.js", "api/threat-intel.js", "api/training-notes.js"]
+  "allowedNew": [
+    "api/ai.js",
+    "api/threat-intel.js",
+    "api/training-notes.js",
+    "api/training-notes/[id].js"
+  ]
 }

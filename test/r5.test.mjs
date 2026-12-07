@@ -31,28 +31,37 @@ test('build identity uses Vercel Git and deployment metadata', () => {
   assert.throws(() => deploymentIdentity({ ...env, VERCEL_GIT_COMMIT_SHA: 'short' }, config));
 });
 
-test('second-stage attack check records the unauthenticated API response', async () => {
+test('second-stage attack check records unauthenticated CRUD responses', async () => {
   const originalFetch = globalThis.fetch;
-  let requestUrl;
-  let options;
+  const requests = [];
   try {
     globalThis.fetch = async (url, init) => {
-      requestUrl = String(url);
-      options = init;
+      requests.push({ url: String(url), init });
       return new Response(JSON.stringify({ error: 'AUTHENTICATION_REQUIRED' }), {
         status: 401,
         headers: { 'content-type': 'application/json' },
       });
     };
-    const [result] = await runAttackChecks(config);
-    assert.equal(requestUrl, 'https://student-defense.vercel.app/api/training-notes');
-    assert.equal(options.redirect, 'error');
-    assert.equal(options.headers, undefined);
-    assert.match(result.expected, /자료 없이 인증 거부/u);
-    assert.match(result.observed, /HTTP 401, 자료 0건/u);
+    const results = await runAttackChecks(config);
+    assert.deepEqual(requests.map(({ url, init }) => [
+      url.replace('https://student-defense.vercel.app', ''),
+      init.method,
+      init.redirect,
+      init.headers,
+    ]), [
+      ['/api/training-notes', 'GET', 'error', undefined],
+      ['/api/training-notes', 'POST', 'error', undefined],
+      ['/api/training-notes/00000000-0000-4000-8000-000000000001', 'GET', 'error', undefined],
+      ['/api/training-notes/00000000-0000-4000-8000-000000000001', 'PUT', 'error', undefined],
+      ['/api/training-notes/00000000-0000-4000-8000-000000000001', 'DELETE', 'error', undefined],
+    ]);
+    assert.equal(results.length, 5);
+    assert.ok(results.every(result =>
+      result.expected === '비로그인 API 요청은 자료 없이 인증 거부'
+      && /HTTP 401$/u.test(result.observed)));
     globalThis.fetch = async () => new Response('<html>not the data</html>', { status: 200 });
-    const [failed] = await runAttackChecks(config);
-    assert.match(failed.observed, /0건/u);
+    const unexpected = await runAttackChecks(config);
+    assert.ok(unexpected.every(result => /HTTP 200$/u.test(result.observed)));
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -8,9 +8,9 @@
 2. 방어전 1단계 카드의 **Deploy** 버튼을 누릅니다. Vercel에 GitHub로 로그인하고, 새 저장소가 **본인 계정의 Public 저장소**인지 확인한 뒤 Deploy를 누릅니다.
 3. 배포가 끝나면 화면에 나온 `https://…vercel.app` 주소를 방어전 1단계 카드에 붙여넣고 제출합니다. 저장소 주소나 설정 파일은 적지 않습니다.
 
-`/` 자료실은 Supabase Auth 로그인 후 `/api/training-notes` 서버 API에서 학습용 가상 메모 네 건을 받아 표시합니다. API는 `Authorization` 헤더의 Supabase access token을 `src/verify-login.mjs`로 검증하고, 인증되지 않은 요청에는 자료를 반환하지 않습니다. API는 지정된 가상 메모만 허용하며 `/data.json`에는 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
+`/` 자료실은 Supabase Auth 로그인 후 사용자의 가상 메모를 추가·조회·수정·삭제합니다. `/api/training-notes`와 `/api/training-notes/:id`는 `Authorization` 헤더의 Supabase access token을 `src/verify-login.mjs`로 검증합니다. API는 서버에서 확인한 사용자 ID를 `owner_id`로 사용하고, 각 조회·수정·삭제도 해당 소유자로 제한합니다. `/data.json`에는 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
-첫 화면에는 별도의 Supabase Auth 이메일·비밀번호 로그인과 로그아웃 상태가 표시됩니다. 로그인하면 SDK가 제공한 access token을 `/api/training-notes`에 보내고, 로그아웃하면 기록 화면을 숨깁니다. 프로젝트 URL과 publishable key는 `public/index.html`의 `SUPABASE_URL` 및 `SUPABASE_PUBLISHABLE_KEY` 상수에서 설정합니다. `aleph.config.json`의 `identityProvider`에는 검증에 쓰는 Supabase issuer, `authenticated` audience, JWKS URL을 둡니다. 비밀키는 `SUPABASE_SECRET_KEY` 서버 환경변수로만 설정합니다.
+첫 화면에는 별도의 Supabase Auth 이메일·비밀번호 로그인과 로그아웃 상태가 표시됩니다. 로그인하면 SDK가 제공한 access token을 CRUD API에 보내며, 로그아웃하면 기록 화면을 숨깁니다. 프로젝트 URL과 publishable key는 `public/index.html`의 `SUPABASE_URL` 및 `SUPABASE_PUBLISHABLE_KEY` 상수에서 설정합니다. `aleph.config.json`의 `identityProvider`에는 검증에 쓰는 Supabase issuer, `authenticated` audience, JWKS URL을 두고 `allowedRoutes`에는 실제 CRUD 메서드와 경로를 기록합니다. 비밀키는 `SUPABASE_SECRET_KEY` 서버 환경변수로만 설정합니다.
 
 ## 시작 틀의 자동 처리
 
@@ -18,11 +18,11 @@
 
 `aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다.
 
-`api/training-notes.js`는 Supabase access token이 검증된 뒤에만 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽어 지정된 네 가상 메모를 반환합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 변수를 설정하세요. `SUPABASE_SECRET_KEY`는 공식 설정 화면에만 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. API에는 HTTPS로 직접 요청할 수 있지만 토큰이 없거나 유효하지 않으면 자료를 반환하지 않습니다.
+`api/training-notes.js`는 Supabase access token이 검증된 뒤에만 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 조회하거나 변경합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 변수를 설정하세요. `SUPABASE_SECRET_KEY`는 공식 설정 화면에만 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 토큰이 없거나 유효하지 않은 요청은 자료 없이 거부됩니다.
 
-기존 `20261207120700_move_training_notes.sql`을 실행한 뒤에도 API의 읽기가 실패하면 `has_table_privilege('service_role', 'public.training_notes', 'SELECT')` 확인 결과가 `false`인지 점검하세요. 이미 실행한 migration을 수정하거나 다시 실행하지 말고, 새 `supabase/migrations/20261207150000_grant_training_notes_service_role.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 migration은 RLS를 계속 켜 두고 `PUBLIC`, `anon`, `authenticated`, `service_role`의 테이블 권한을 먼저 모두 철회한 뒤 `service_role`에만 `SELECT`를 부여합니다. 2026-12-07 사용자 제공 Supabase 화면에서 migration 실행 성공, `service_role` SELECT `true`, `anon` 및 `authenticated` SELECT `false`, RLS `true`를 확인했습니다.
+기존 migration을 이미 실행했다면 수정하거나 다시 실행하지 말고, 새 `supabase/migrations/20261207170000_add_owned_training_note_ids.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 migration은 기존 메모를 보존하면서 UUID 공개 ID를 추가하고 제목 전체의 고유 제약을 제거하며, RLS를 유지한 채 `service_role`에만 CRUD와 ID 시퀀스 권한을 부여합니다. API의 각 작업은 서버에서 확인한 `owner_id`로 범위를 제한합니다.
 
-`npm run bundle`의 자기 점검은 `/api/training-notes`를 비로그인으로 요청해 실제 HTTP 상태와 반환 자료 건수만 기록합니다. 이는 심판 판정이 아닙니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 자료 API는 설정 오류를 반환합니다.
+`npm run bundle`의 자기 점검은 메모 목록·추가·단건 조회·수정·삭제 경로를 비로그인으로 요청해 실제 HTTP 상태만 기록합니다. 이는 심판 판정이 아닙니다. 로컬에서 정적 파일만 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬에서 API까지 실행하려면 Vercel CLI의 `vercel dev`가 필요합니다. 정적 파일 서버는 `/api` 서버 함수를 실행하지 않습니다.
 
 ## 가상 메모 문구 노출 확인
 
