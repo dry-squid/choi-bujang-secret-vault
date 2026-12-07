@@ -8,19 +8,19 @@
 2. 방어전 1단계 카드의 **Deploy** 버튼을 누릅니다. Vercel에 GitHub로 로그인하고, 새 저장소가 **본인 계정의 Public 저장소**인지 확인한 뒤 Deploy를 누릅니다.
 3. 배포가 끝나면 화면에 나온 `https://…vercel.app` 주소를 방어전 1단계 카드에 붙여넣고 제출합니다. 저장소 주소나 설정 파일은 적지 않습니다.
 
-`/` 자료실은 Supabase 이메일·비밀번호 로그인 화면을 제공합니다. 브라우저는 로그인 세션의 접근 토큰만 `/api/training-notes`로 보내며, 서버가 `src/verify-login.mjs`로 토큰을 확인한 뒤 지정된 네 건의 학습용 가상 메모를 반환합니다. 토큰이 없거나 확인에 실패하면 API는 메모 없이 거부합니다. 이 인증은 가상 자료실 접근만 제한하며 실제 사용자 자료는 반환하지 않습니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
+`/` 자료실은 Supabase 이메일·비밀번호 로그인·로그아웃과 사용자별 메모 작성·조회·수정·삭제 화면을 제공합니다. 브라우저는 로그인 세션의 접근 토큰만 `/api/training-notes`로 보내며, 서버가 변경하지 않은 `src/verify-login.mjs`로 토큰을 확인합니다. 첫 인증 조회에서 허용된 네 개의 가상 시작 메모를 사용자 소유 복사본으로 초기화하며, 삭제한 메모는 다시 나타나지 않습니다. 메모 소유자는 검증된 토큰의 사용자 ID로만 정하고, 모든 조회·수정·삭제 쿼리를 그 소유자 ID로 제한합니다. 비로그인·잘못된 토큰은 메모 없이 거부하며, 브라우저가 보낸 `userId`, `role`, `owner_id`는 신뢰하지 않습니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
 ## 시작 틀의 자동 처리
 
 `vercel.json`은 정적 결과물 `public`을 배포합니다. 빌드 명령 `npm run build`는 Vercel이 제공하는 GitHub 저장소 소유자·이름, 커밋 SHA, 배포 URL을 검증하고 `public/aleph.json`을 생성합니다. 이 값이 없으면 빌드가 실패하므로, 성공한 것처럼 빈 주소를 내보내지 않습니다. `aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포된 자료를 따로 대조해야 합니다.
 
-`aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다.
+`aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 3단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다. `allowedRoutes`는 `{ "method": "...", "path": "..." }` 객체 배열로 자료 API의 실제 메서드와 경로를 기록합니다. Vercel의 `/api/training-notes/:id` rewrite는 동일한 함수에 메모 ID를 전달합니다.
 
 `api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽습니다. 같은 서버 비밀 키는 `src/verify-login.mjs`가 Supabase 접근 토큰을 확인할 때도 사용합니다. 발급자 URL, JWKS URL, audience 같은 공개 식별 정보는 `aleph.config.json`의 `identityProvider`에 기록합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 환경변수를 설정하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다.
 
-기존 `20261207120700_move_training_notes.sql`을 실행한 뒤에도 API의 읽기가 실패하면 `has_table_privilege('service_role', 'public.training_notes', 'SELECT')` 확인 결과가 `false`인지 점검하세요. 이미 실행한 migration을 수정하거나 다시 실행하지 말고, 새 `supabase/migrations/20261207150000_grant_training_notes_service_role.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 migration은 RLS를 계속 켜 두고 `PUBLIC`, `anon`, `authenticated`, `service_role`의 테이블 권한을 먼저 모두 철회한 뒤 `service_role`에만 `SELECT`를 부여합니다. 2026-12-07 사용자 제공 Supabase 화면에서 migration 실행 성공, `service_role` SELECT `true`, `anon` 및 `authenticated` SELECT `false`, RLS `true`를 확인했습니다.
+기존 `20261207120700_move_training_notes.sql`과 `20261207150000_grant_training_notes_service_role.sql`을 적용한 뒤, CRUD 사용 전에 `20261207210000_secure_training_notes_crud.sql`을 Supabase **SQL Editor**에서 실행합니다. 새 migration은 기존 가상 행에 공개 UUID를 채우고, 제목 중복을 소유자별로 제한하며, RLS를 유지한 채 `service_role`에만 테이블 CRUD와 identity sequence 사용 권한을 줍니다. 이 새 migration의 실행 여부는 아직 확인되지 않았습니다. 모든 migration을 실행한 뒤에도 DB 오류가 나면 migration을 고치거나 재실행하기 전에 SQL Editor에서 권한과 RLS를 확인하세요.
 
-`npm run bundle`의 자기 점검은 `/api/training-notes`를 비로그인으로 요청해 HTTP 401 거부와 메모 미포함 여부를 기록합니다. 이는 심판 판정이 아닙니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 자료 API는 설정 오류를 반환합니다.
+`npm run bundle`의 자기 점검은 실제 로컬 HTTP 요청으로 비로그인 `/api/training-notes`가 HTTP 401로 거부되는지 확인하고 응답 상태와 비민감 요약을 기록합니다. 이는 배포 점검이나 심판 판정이 아닙니다. 로그인된 CRUD는 `node --test test/training-notes-auth.test.mjs test/supabase-auth-ui.test.mjs test/package-starter.test.mjs test/r5.test.mjs`로 시험합니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 로그인 API의 DB 요청은 설정 오류를 반환합니다.
 
 ## 가상 메모 문구 노출 확인
 

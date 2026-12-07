@@ -1,41 +1,81 @@
-// The student changes this check as each stage adds an attack to the same app.
-// Never return tokens, private keys, real names, or note bodies.
+import { createServer } from 'node:http';
+import trainingNotesHandler from '../api/training-notes.js';
+
+function adaptResponse(response) {
+  return {
+    setHeader: (name, value) => response.setHeader(name, value),
+    status(code) {
+      response.statusCode = code;
+      return {
+        json(body) {
+          response.setHeader('Content-Type', 'application/json; charset=utf-8');
+          response.end(JSON.stringify(body));
+        },
+        end() {
+          response.end();
+        },
+      };
+    },
+  };
+}
+
+function safeBodySummary(body, byteLength) {
+  if (body && typeof body === 'object' && !Array.isArray(body)
+      && typeof body.error === 'string' && /^[A-Z0-9_]{1,80}$/u.test(body.error)
+      && !Object.hasOwn(body, 'notes')) {
+    return JSON.stringify({ error: body.error });
+  }
+  const notes = Array.isArray(body) ? body : body?.notes;
+  if (Array.isArray(notes)) {
+    return JSON.stringify({ notesCount: notes.length, noteContents: 'redacted' });
+  }
+  return JSON.stringify({ body: 'redacted', byteLength });
+}
+
 export async function runAttackChecks(config) {
-  if (config.step !== 2) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
-  let app;
-  try {
-    app = new URL(config.publicAppUrl);
-  } catch {
-    throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
-  }
-  if (app.protocol !== 'https:' || app.username || app.password || app.search || app.hash
-      || app.pathname !== '/' || app.hostname.endsWith('.example')) {
-    throw new Error('aleph.config.json의 실제 배포 주소를 먼저 넣어 주세요.');
-  }
-  const response = await fetch(new URL('/api/training-notes', app), {
-    redirect: 'error', signal: AbortSignal.timeout(10000),
+  if (config.step !== 3) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+
+  const server = createServer((request, response) => {
+    void trainingNotesHandler(request, adaptResponse(response)).catch(() => {
+      if (!response.headersSent) {
+        response.statusCode = 500;
+        response.setHeader('Content-Type', 'application/json; charset=utf-8');
+        response.end(JSON.stringify({ error: 'LOCAL_CHECK_FAILED' }));
+      }
+    });
   });
-  let noteCount = 0;
-  let containsNotes = false;
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve();
+    });
+  });
+
   try {
-    const data = await response.json();
-    containsNotes = Array.isArray(data.notes) && data.notes.length > 0;
-    if (Array.isArray(data.notes)
-        && data.notes.every(note => typeof note?.title === 'string'
-          && typeof note?.content === 'string')) {
-      noteCount = data.notes.length;
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('로컬 자료 API 서버를 열지 못했습니다.');
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/training-notes`, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    const text = await response.text();
+    let body;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
     }
-  } catch {
-    noteCount = 0;
+    const observed = `HTTP ${response.status} body=${safeBodySummary(body, Buffer.byteLength(text))}`;
+    return [{
+      attackId: 'anonymous_training_notes_read',
+      expected: '로컬 비로그인 API가 메모 없이 HTTP 401로 거부',
+      observed,
+    }];
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
   }
-  const deniedWithoutNotes = response.status === 401 && !containsNotes;
-  return [{
-    attackId: 'anonymous_training_notes_read',
-    expected: '비로그인 API가 메모 없이 HTTP 401로 거부',
-    observed: deniedWithoutNotes
-      ? '비로그인 API 거부, 메모 없음 (HTTP 401)'
-      : response.ok
-        ? `비로그인 API 응답 ${noteCount}건 (HTTP ${response.status})`
-        : `비로그인 API 요청 실패 (HTTP ${response.status}${containsNotes ? ', 메모 포함' : ''})`,
-  }];
 }

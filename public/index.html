@@ -16,16 +16,18 @@
     .auth-panel h2 { margin: 0 0 16px; }
     .auth-form { display: grid; gap: 12px; }
     label { display: grid; gap: 6px; color: #bfd0e5; }
-    input { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #71869c; border-radius: 8px; background: #101a28; color: #ecf4ff; font: inherit; }
+    input, textarea { box-sizing: border-box; width: 100%; padding: 11px 12px; border: 1px solid #71869c; border-radius: 8px; background: #101a28; color: #ecf4ff; font: inherit; }
+    textarea { min-height: 120px; resize: vertical; }
     button { width: fit-content; padding: 10px 16px; border: 0; border-radius: 8px; background: #8ad8df; color: #101a28; font: inherit; font-weight: 700; cursor: pointer; }
     button:disabled { cursor: wait; opacity: .65; }
+    .note-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     .auth-message { min-height: 1.5em; margin: 12px 0 0; font-size: 15px; }
     .auth-message[data-error="true"] { color: #ffb8c2; }
     .auth-message[data-error="false"] { color: #9ee4c5; }
     ul { list-style: none; display: grid; gap: 12px; padding: 0; }
     li { border: 1px solid #51667c; border-radius: 14px; padding: 17px 19px; background: #1a2a3d; }
     strong { display: block; font-size: 18px; margin-bottom: 5px; }
-    li span { color: #bfd0e5; }
+    li span { color: #bfd0e5; white-space: pre-wrap; }
   </style>
 </head>
 <body>
@@ -50,7 +52,23 @@
       </div>
       <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
     </section>
-    <div class="notice">로그인 후 서버에서 접근 토큰을 확인하고 학습용 가상 메모를 불러옵니다.</div>
+    <section id="note-editor" class="auth-panel" aria-labelledby="note-editor-heading" hidden>
+      <h2 id="note-editor-heading">내 메모</h2>
+      <form id="note-form" class="auth-form">
+        <input id="note-id" name="id" type="hidden">
+        <label>제목
+          <input id="note-title" name="title" maxlength="200" required>
+        </label>
+        <label>내용
+          <textarea id="note-body" name="body" maxlength="50000"></textarea>
+        </label>
+        <div class="note-actions">
+          <button id="save-note-button" type="submit">메모 추가</button>
+          <button id="cancel-edit-button" type="button" hidden>수정 취소</button>
+        </div>
+      </form>
+    </section>
+    <div class="notice">로그인 후 서버가 토큰으로 계정을 확인하고 본인 메모만 제공합니다.</div>
     <p id="notes-status" aria-live="polite">로그인하면 학습 자료를 확인할 수 있습니다.</p>
     <ul id="notes" aria-live="polite" hidden></ul>
   </main>
@@ -69,6 +87,13 @@
     const authMessage = document.querySelector('#auth-message');
     const notesStatus = document.querySelector('#notes-status');
     const notesList = document.querySelector('#notes');
+    const noteEditor = document.querySelector('#note-editor');
+    const noteForm = document.querySelector('#note-form');
+    const noteIdInput = document.querySelector('#note-id');
+    const noteTitleInput = document.querySelector('#note-title');
+    const noteBodyInput = document.querySelector('#note-body');
+    const saveNoteButton = document.querySelector('#save-note-button');
+    const cancelEditButton = document.querySelector('#cancel-edit-button');
     let currentSession = null;
     let activeAccessToken = null;
     let notesRequestId = 0;
@@ -82,8 +107,40 @@
       notesRequestId++;
       notesList.replaceChildren();
       notesList.hidden = true;
+      noteEditor.hidden = true;
+      resetNoteForm();
       notesStatus.textContent = message;
       notesStatus.hidden = false;
+    }
+
+    function resetNoteForm() {
+      noteForm.reset();
+      noteIdInput.value = '';
+      saveNoteButton.textContent = '메모 추가';
+      cancelEditButton.hidden = true;
+    }
+
+    async function sendNoteRequest(url, method, accessToken, body) {
+      const response = await fetch(url, {
+        method,
+        cache: 'no-store',
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          ...(body ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try {
+          const result = await response.json();
+          if (typeof result.error === 'string') detail = result.error;
+        } catch {
+          // Keep the HTTP status when the server response is not JSON.
+        }
+        throw new Error(detail);
+      }
+      return response.status === 204 ? null : response.json();
     }
 
     async function loadNotes(accessToken) {
@@ -93,29 +150,39 @@
       notesStatus.textContent = '자료를 불러오는 중입니다.';
       notesStatus.hidden = false;
       try {
-        const response = await fetch('/api/training-notes', {
-          cache: 'no-store',
-          headers: { authorization: `Bearer ${accessToken}` },
-        });
-        if (!response.ok) {
-          throw new Error(response.status === 401
-            ? '로그인이 필요하거나 세션이 만료되었습니다.'
-            : '학습 자료를 불러오지 못했습니다.');
-        }
-        const data = await response.json();
-        if (!Array.isArray(data.notes)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
+        const data = await sendNoteRequest('/api/training-notes', 'GET', accessToken);
+        if (!Array.isArray(data)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
         if (requestId !== notesRequestId) return;
-        notesList.replaceChildren(...data.notes.map(note => {
+        notesList.replaceChildren(...data.map(note => {
           const item = document.createElement('li');
           const title = document.createElement('strong');
           const content = document.createElement('span');
+          const actions = document.createElement('div');
+          const editButton = document.createElement('button');
+          const deleteButton = document.createElement('button');
           title.textContent = note.title;
-          content.textContent = note.content;
-          item.append(title, content);
+          content.textContent = note.body;
+          actions.className = 'note-actions';
+          editButton.type = 'button';
+          editButton.textContent = '수정';
+          editButton.addEventListener('click', () => {
+            noteIdInput.value = note.id;
+            noteTitleInput.value = note.title;
+            noteBodyInput.value = note.body;
+            saveNoteButton.textContent = '수정 저장';
+            cancelEditButton.hidden = false;
+            noteTitleInput.focus();
+          });
+          deleteButton.type = 'button';
+          deleteButton.textContent = '삭제';
+          deleteButton.addEventListener('click', () => { void deleteNote(note.id); });
+          actions.append(editButton, deleteButton);
+          item.append(title, content, actions);
           return item;
         }));
-        notesList.hidden = false;
-        notesStatus.hidden = true;
+        notesList.hidden = data.length === 0;
+        notesStatus.textContent = data.length ? '' : '저장된 메모가 없습니다.';
+        notesStatus.hidden = data.length > 0;
       } catch (error) {
         if (requestId !== notesRequestId) return;
         notesList.replaceChildren();
@@ -125,6 +192,49 @@
       }
     }
 
+    async function deleteNote(id) {
+      const accessToken = currentSession?.access_token;
+      if (!accessToken) return;
+      try {
+        await sendNoteRequest(`/api/training-notes/${encodeURIComponent(id)}`, 'DELETE', accessToken);
+        resetNoteForm();
+        await loadNotes(accessToken);
+      } catch (error) {
+        notesStatus.textContent = `메모 삭제 실패: ${error.message}`;
+        notesStatus.hidden = false;
+      }
+    }
+
+    noteForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const accessToken = currentSession?.access_token;
+      if (!accessToken) {
+        notesStatus.textContent = '로그인이 필요하거나 세션이 만료되었습니다.';
+        notesStatus.hidden = false;
+        return;
+      }
+      const id = noteIdInput.value;
+      const method = id ? 'PUT' : 'POST';
+      const url = id ? `/api/training-notes/${encodeURIComponent(id)}` : '/api/training-notes';
+      saveNoteButton.disabled = true;
+      try {
+        await sendNoteRequest(url, method, accessToken, {
+          ...(id ? { id } : {}),
+          title: noteTitleInput.value,
+          body: noteBodyInput.value,
+        });
+        resetNoteForm();
+        await loadNotes(accessToken);
+      } catch (error) {
+        notesStatus.textContent = `메모 저장 실패: ${error.message}`;
+        notesStatus.hidden = false;
+      } finally {
+        saveNoteButton.disabled = false;
+      }
+    });
+
+    cancelEditButton.addEventListener('click', resetNoteForm);
+
     function updateNotesForSession(session) {
       const accessToken = session?.access_token;
       if (typeof accessToken !== 'string' || !accessToken) {
@@ -132,6 +242,7 @@
         clearNotes('로그인하면 학습 자료를 확인할 수 있습니다.');
         return;
       }
+      noteEditor.hidden = false;
       if (accessToken === activeAccessToken) return;
       activeAccessToken = accessToken;
       void loadNotes(accessToken);
