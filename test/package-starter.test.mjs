@@ -6,6 +6,14 @@ import { createTrainingNotesHandler } from '../api/training-notes.js';
 
 const baseline = JSON.parse(await readFile(new URL('../package/baseline-functions.json', import.meta.url)));
 
+test('Vercel applies nosniff to every route without adding CSP', async () => {
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(config.headers, [{
+    source: '/(.*)',
+    headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }],
+  }]);
+});
+
 test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', async () => {
   const actual = (await readdir(new URL('../api/', import.meta.url)))
     .filter(name => /\.(?:m?js|ts)$/u.test(name))
