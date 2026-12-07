@@ -77,11 +77,18 @@ foreach ($path in @('/', '/data.json', '/aleph.json')) {
 }
 ```
 
-2026-12-07 기준으로 배포 검사는 미실행입니다. 저장소에는 실제 배포 도메인이 없고 `aleph.config.json`의 `publicAppUrl`은 예시 자리표시자이며, 생성된 `public/aleph.json`도 없습니다. 따라서 현재 배포 URL과 검색 결과를 확인하지 않았습니다.
+2026-12-07 사용자 제공 확인 결과: 현재 Preview 첫 화면에 카드 네 건이 표시되고, 같은 Preview의 `/data.json` 응답은 `{"notes":[]}`, `/api/training-notes` 응답은 가상 메모 네 건입니다. Preview의 정확한 도메인은 전달된 확인 내용에 없어 이 문서에는 추정해 적지 않습니다. 현재 최신 Production 배포와 그 URL은 미확인입니다.
+
+같은 날짜에 제공된 GitHub 검색 결과:
+
+- 기본 브랜치 `main`의 `07a8010ae9d43dd45ec328fc44250a9e11703f92`: 네 문구가 `data.json`과 `public/data.json`에서 각각 발견됐고, `public/index.html`에서는 발견되지 않았습니다.
+- Preview에 배포된 feature 브랜치 `dry-squid-supabase-data-migration`의 `f120b757447314ad247f955dc4ad12ac912263f3`: `data.json`, `public/data.json`, `public/index.html`에서 네 문구가 발견되지 않았습니다.
+
+위 배포·GitHub 결과는 사용자가 전달한 확인 내용이며 Preview URL을 이용한 독립 재검사는 하지 않았습니다. 이 저장소에서 `npm run test:package` 4/4 통과 및 `npm run build -- --local` 완료는 사용자 제공 결과입니다. `npm run bundle`은 이 작업 환경에서 실행을 시도했지만 `npm` 명령을 찾지 못해 스크립트가 시작되지 않았고 제출 JSON은 생성되지 않았습니다.
 
 ### 해석과 남은 약점
 
-`/data.json`은 공개 정적 경로이므로 로그인 없이 요청할 수 있습니다. 현재 파일의 `notes`가 비어 있어도 접근제어가 적용됐다는 뜻이 아니며, 이전에 공개된 메모나 과거 노출이 해소됐다는 뜻도 아닙니다. `/api/training-notes`도 로그인 없는 공개 API이며 학습용 가상 자료만 반환하도록 제한합니다. 위 GitHub 검색에서 과거 문구가 기본 브랜치 파일에 남아 있는 것을 확인했습니다. 현재 배포와 이전 배포는 정확한 배포 URL을 확인하기 전까지 미확인으로 두며, 이전 배포에 남은 파일과 저장소 이력은 이 변경으로 삭제되지 않습니다.
+`/data.json`은 공개 정적 경로이므로 로그인 없이 요청할 수 있습니다. 현재 파일의 `notes`가 비어 있어도 접근제어가 적용됐다는 뜻이 아닙니다. `/api/training-notes` 역시 공개 주소이며 비로그인 요청에 가상 메모 네 건을 반환하므로 비밀 자료를 넣지 마세요. GitHub 기본 브랜치 검색에서 과거 문구가 발견됐고, 새 Preview 결과만으로 Production이나 과거 배포의 상태를 판단할 수 없습니다. 과거 공개 파일, 이전 배포 및 저장소 이력이 남아 있는 동안 과거 노출이 해소됐다고 볼 수 없습니다.
 
 ## 다음 단계의 코딩 도구에 전달할 규칙
 
