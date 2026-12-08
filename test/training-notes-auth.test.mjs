@@ -304,6 +304,115 @@ test('verified identity scopes CRUD; browser-supplied identity fields cannot ove
   assert.ok(setup.verifiedTokens.length >= 8);
 });
 
+test('user B can CRUD their own notes but cannot access or change user A ownership', async () => {
+  const setupA = makeHandler();
+  const createdA = await call(setupA.handler, setupA.token, {
+    method: 'POST',
+    body: { title: 'A 메모', body: 'A 내용' },
+  });
+  assert.equal(createdA.response.statusCode, 201);
+  assert.deepEqual(Object.keys(createdA.response.body), ['id']);
+
+  const setupB = makeHandler({ userId: USER_B, rows: setupA.rows });
+  const createdB = await call(setupB.handler, setupB.token, {
+    method: 'POST',
+    body: { title: 'B 메모', body: 'B 내용' },
+  });
+  assert.equal(createdB.response.statusCode, 201);
+  const noteA = setupA.rows.find(row => row.public_id === createdA.response.body.id);
+  const noteB = setupA.rows.find(row => row.public_id === createdB.response.body.id);
+  assert.equal(noteA.owner_id, USER_A);
+  assert.equal(noteB.owner_id, USER_B);
+
+  const listA = await call(setupA.handler, setupA.token);
+  const listB = await call(setupB.handler, setupB.token);
+  assert.deepEqual(listA.response.body.map(note => note.id), [noteA.public_id]);
+  assert.deepEqual(listB.response.body.map(note => note.id), [noteB.public_id]);
+
+  const readB = await call(setupB.handler, setupB.token, { id: noteB.public_id });
+  const readAByB = await call(setupB.handler, setupB.token, { id: noteA.public_id });
+  const readBByA = await call(setupA.handler, setupA.token, { id: noteB.public_id });
+  assert.deepEqual(readB.response.body, {
+    id: noteB.public_id,
+    title: 'B 메모',
+    body: 'B 내용',
+  });
+  assert.equal(readAByB.response.statusCode, 404);
+  assert.equal(readBByA.response.statusCode, 404);
+
+  const updateAByB = await call(setupB.handler, setupB.token, {
+    method: 'PUT',
+    id: noteA.public_id,
+    body: { title: '위조한 A 메모', body: '변경 시도' },
+  });
+  const updateBByA = await call(setupA.handler, setupA.token, {
+    method: 'PUT',
+    id: noteB.public_id,
+    body: { title: '위조한 B 메모', body: '변경 시도' },
+  });
+  assert.equal(updateAByB.response.statusCode, 404);
+  assert.equal(updateBByA.response.statusCode, 404);
+
+  const changeOwner = await call(setupB.handler, setupB.token, {
+    method: 'PUT',
+    id: noteB.public_id,
+    body: { title: '소유자 변경', body: '변경 시도', owner_id: USER_A },
+  });
+  assert.equal(changeOwner.response.statusCode, 400);
+  assert.equal(noteB.owner_id, USER_B);
+  assert.equal(noteB.title, 'B 메모');
+
+  const updateB = await call(setupB.handler, setupB.token, {
+    method: 'PUT',
+    id: noteB.public_id,
+    body: { title: 'B 수정 메모', body: 'B 수정 내용' },
+  });
+  assert.equal(updateB.response.statusCode, 200);
+  assert.deepEqual(updateB.response.body, {
+    id: noteB.public_id,
+    title: 'B 수정 메모',
+    body: 'B 수정 내용',
+  });
+  assert.deepEqual(Object.keys(updateB.response.body), ['id', 'title', 'body']);
+  assert.equal(noteB.owner_id, USER_B);
+
+  const deleteAByB = await call(setupB.handler, setupB.token, {
+    method: 'DELETE',
+    id: noteA.public_id,
+  });
+  const deleteBByA = await call(setupA.handler, setupA.token, {
+    method: 'DELETE',
+    id: noteB.public_id,
+  });
+  assert.equal(deleteAByB.response.statusCode, 404);
+  assert.equal(deleteBByA.response.statusCode, 404);
+
+  const deleteB = await call(setupB.handler, setupB.token, {
+    method: 'DELETE',
+    id: noteB.public_id,
+  });
+  assert.equal(deleteB.response.statusCode, 200);
+  assert.deepEqual(deleteB.response.body, { id: noteB.public_id });
+
+  const deleteA = await call(setupA.handler, setupA.token, {
+    method: 'DELETE',
+    id: noteA.public_id,
+  });
+  assert.equal(deleteA.response.statusCode, 200);
+
+  for (const [calls, userId] of [
+    [setupA.databaseCalls, USER_A],
+    [setupB.databaseCalls, USER_B],
+  ]) {
+    assert.ok(calls.some(entry => entry.operation === 'select'
+      && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === userId)));
+    assert.ok(calls.some(entry => entry.operation === 'update'
+      && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === userId)));
+    assert.ok(calls.some(entry => entry.operation === 'delete'
+      && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === userId)));
+  }
+});
+
 test('virtual starter notes are copied into the verified owner once and remain deleted', async () => {
   const templates = [
     ['과제', '실습용 가상 과제 기록'],

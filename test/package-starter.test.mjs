@@ -74,9 +74,33 @@ test('3단계 migration은 owner-scoped CRUD와 server-only 테이블 권한을 
   assert.doesNotMatch(migration, /GRANT\s+[^;]*\bTO\s+(?:PUBLIC|anon|authenticated)\b/iu);
 });
 
-test('3단계 설정은 실제 CRUD 경로를 method/path 객체로 제출한다', async () => {
+test('4단계 migration은 training_notes에 authenticated owner-scoped CRUD만 허용한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261208210000_authenticated_training_notes_rls.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(migration, /ALTER TABLE public\.training_notes ENABLE ROW LEVEL SECURITY;/u);
+  assert.match(
+    migration,
+    /REVOKE ALL PRIVILEGES ON TABLE public\.training_notes\s+FROM PUBLIC, anon, authenticated;/u,
+  );
+  assert.match(
+    migration,
+    /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.training_notes TO authenticated;/u,
+  );
+  assert.match(migration, /FOR SELECT\s+TO authenticated\s+USING \(owner_id = auth\.uid\(\)\)/u);
+  assert.match(migration, /FOR INSERT\s+TO authenticated\s+WITH CHECK \(owner_id = auth\.uid\(\)\)/u);
+  assert.match(
+    migration,
+    /FOR UPDATE\s+TO authenticated\s+USING \(owner_id = auth\.uid\(\)\)\s+WITH CHECK \(owner_id = auth\.uid\(\)\)/u,
+  );
+  assert.match(migration, /FOR DELETE\s+TO authenticated\s+USING \(owner_id = auth\.uid\(\)\)/u);
+  assert.doesNotMatch(migration, /\bservice_role\b|training_note_bootstrap/iu);
+});
+
+test('4단계 설정은 실제 CRUD 경로를 method/path 객체로 제출한다', async () => {
   const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
-  assert.equal(config.step, 3);
+  assert.equal(config.step, 4);
   assert.deepEqual(config.allowedRoutes, [
     { method: 'GET', path: '/api/training-notes' },
     { method: 'POST', path: '/api/training-notes' },
