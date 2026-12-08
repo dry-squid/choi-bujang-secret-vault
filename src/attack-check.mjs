@@ -33,7 +33,9 @@ function safeBodySummary(body, byteLength) {
 }
 
 export async function runAttackChecks(config) {
-  if (config.step !== 3) throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  if (![3, 4].includes(config.step)) {
+    throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
+  }
 
   const server = createServer((request, response) => {
     void trainingNotesHandler(request, adaptResponse(response)).catch(() => {

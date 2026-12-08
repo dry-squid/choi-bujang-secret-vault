@@ -51,14 +51,14 @@ function toNote(row) {
   return { id: row.public_id, title: row.title, body: row.content };
 }
 
-async function getOwnedNotes(supabase, userId) {
+async function getOwnedNotes(supabase, privilegedSupabase, userId) {
   const load = () => supabase
     .from('training_notes')
     .select('public_id,title,content')
     .eq('owner_id', userId)
     .order('created_at', { ascending: true });
 
-  const markerResult = await supabase
+  const markerResult = await privilegedSupabase
     .from('training_note_bootstrap')
     .select('owner_id')
     .eq('owner_id', userId)
@@ -68,7 +68,7 @@ async function getOwnedNotes(supabase, userId) {
   const { data, error } = await load();
   if (error || !Array.isArray(data)) return { data: null, error };
   if (markerResult.data) return { data, error: null };
-  const markInitialized = () => supabase
+  const markInitialized = () => privilegedSupabase
     .from('training_note_bootstrap')
     .upsert({ owner_id: userId }, { onConflict: 'owner_id', ignoreDuplicates: true });
   if (data.length) {
@@ -76,7 +76,7 @@ async function getOwnedNotes(supabase, userId) {
     return result.error ? { data: null, error: result.error } : { data, error: null };
   }
 
-  const templatesResult = await supabase
+  const templatesResult = await privilegedSupabase
     .from('training_notes')
     .select('title,content')
     .is('owner_id', null)
@@ -156,6 +156,7 @@ export function createTrainingNotesHandler({
     try {
       supabase = clientFactory(supabaseUrl, secretKey, {
         auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+        global: { headers: { Authorization: authorization } },
       });
     } catch {
       return response.status(502).json({ error: 'TRAINING_DATA_UNAVAILABLE' });
@@ -163,7 +164,10 @@ export function createTrainingNotesHandler({
 
     try {
       if (method === 'GET' && !id) {
-        const { data, error } = await getOwnedNotes(supabase, identity.userId);
+        const privilegedSupabase = clientFactory(supabaseUrl, secretKey, {
+          auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+        });
+        const { data, error } = await getOwnedNotes(supabase, privilegedSupabase, identity.userId);
         if (error || !Array.isArray(data)) {
           return response.status(502).json({ error: 'TRAINING_DATA_UNAVAILABLE' });
         }

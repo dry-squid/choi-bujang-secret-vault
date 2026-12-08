@@ -74,9 +74,91 @@ test('3단계 migration은 owner-scoped CRUD와 server-only 테이블 권한을 
   assert.doesNotMatch(migration, /GRANT\s+[^;]*\bTO\s+(?:PUBLIC|anon|authenticated)\b/iu);
 });
 
-test('3단계 설정은 실제 CRUD 경로를 method/path 객체로 제출한다', async () => {
+test('4단계 migration은 training_notes에 authenticated owner-scoped CRUD만 허용한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261208210000_authenticated_training_notes_rls.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(migration, /ALTER TABLE public\.training_notes ENABLE ROW LEVEL SECURITY;/u);
+  assert.match(
+    migration,
+    /REVOKE ALL PRIVILEGES ON TABLE public\.training_notes\s+FROM PUBLIC, anon, authenticated;/u,
+  );
+  assert.match(
+    migration,
+    /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.training_notes TO authenticated;/u,
+  );
+  assert.match(migration, /FOR SELECT\s+TO authenticated\s+USING \(owner_id = auth\.uid\(\)\)/u);
+  assert.match(migration, /FOR INSERT\s+TO authenticated\s+WITH CHECK \(owner_id = auth\.uid\(\)\)/u);
+  assert.match(
+    migration,
+    /FOR UPDATE\s+TO authenticated\s+USING \(owner_id = auth\.uid\(\)\)\s+WITH CHECK \(owner_id = auth\.uid\(\)\)/u,
+  );
+  assert.match(migration, /FOR DELETE\s+TO authenticated\s+USING \(owner_id = auth\.uid\(\)\)/u);
+  assert.doesNotMatch(migration, /\bservice_role\b|training_note_bootstrap/iu);
+});
+
+test('5단계 migration은 authenticated에 training_notes identity sequence USAGE만 부여한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261208220000_authenticated_training_notes_sequence_usage.sql', import.meta.url),
+    'utf8',
+  );
+  assert.equal(
+    migration.trim(),
+    'GRANT USAGE ON SEQUENCE public.training_notes_id_seq TO authenticated;',
+  );
+});
+
+test('6단계 migration은 bootstrap 테이블을 만들고 service_role에만 SELECT·INSERT를 부여한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261208230000_training_note_bootstrap.sql', import.meta.url),
+    'utf8',
+  );
+  assert.equal(
+    migration.replace(/\r\n/gu, '\n').trim(),
+    [
+      'CREATE TABLE IF NOT EXISTS public.training_note_bootstrap (',
+      '  owner_id uuid PRIMARY KEY,',
+      '  initialized_at timestamptz NOT NULL DEFAULT now()',
+      ');',
+      '',
+      'ALTER TABLE public.training_note_bootstrap ENABLE ROW LEVEL SECURITY;',
+      '',
+      'REVOKE ALL PRIVILEGES ON TABLE public.training_note_bootstrap',
+      '  FROM PUBLIC, anon, authenticated, service_role;',
+      'GRANT SELECT, INSERT ON TABLE public.training_note_bootstrap TO service_role;',
+    ].join('\n'),
+  );
+});
+
+test('후속 migration은 public_id를 보완하고 유일성을 보장한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261208233000_training_notes_public_id_repair.sql', import.meta.url),
+    'utf8',
+  );
+  assert.equal(
+    migration.replace(/\r\n/gu, '\n').trim(),
+    [
+      'ALTER TABLE public.training_notes',
+      '  ADD COLUMN IF NOT EXISTS public_id uuid;',
+      '',
+      'UPDATE public.training_notes',
+      'SET public_id = gen_random_uuid()',
+      'WHERE public_id IS NULL;',
+      '',
+      'ALTER TABLE public.training_notes',
+      '  ALTER COLUMN public_id SET DEFAULT gen_random_uuid(),',
+      '  ALTER COLUMN public_id SET NOT NULL;',
+      '',
+      'CREATE UNIQUE INDEX IF NOT EXISTS training_notes_public_id_key',
+      '  ON public.training_notes (public_id);',
+    ].join('\n'),
+  );
+});
+
+test('4단계 설정은 실제 CRUD 경로를 method/path 객체로 제출한다', async () => {
   const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
-  assert.equal(config.step, 3);
+  assert.equal(config.step, 4);
   assert.deepEqual(config.allowedRoutes, [
     { method: 'GET', path: '/api/training-notes' },
     { method: 'POST', path: '/api/training-notes' },

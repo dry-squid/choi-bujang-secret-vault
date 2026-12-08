@@ -10,7 +10,7 @@ const USER_A = '16fd2706-8baf-433b-82eb-8c7fada847da';
 const USER_B = 'b6f1d8a1-2e5c-4a40-8bcb-49d499168d1d';
 const OTHER_NOTE_ID = 'e826c514-78d8-4932-b989-1b7aa91a7a78';
 
-function createMemoryClient(rows, calls, markers) {
+function createMemoryClient(rows, calls, markers, clientRole) {
   return {
     from(table) {
       const tableRows = table === 'training_note_bootstrap' ? markers : rows;
@@ -20,6 +20,7 @@ function createMemoryClient(rows, calls, markers) {
           table: state.table,
           operation: state.operation,
           filters: [...state.filters],
+          clientRole,
         });
         const matches = row => state.filters.every(({ column, value, operator }) => {
           if (operator === 'in') return value.includes(row[column]);
@@ -177,6 +178,7 @@ function makeHandler({ userId = USER_A, rows = [] } = {}) {
   const verifiedTokens = [];
   const databaseCalls = [];
   const markers = [];
+  const clientContexts = [];
   const token = makeToken(config.identityProvider.issuer);
   const handler = createTrainingNotesHandler({
     env: {
@@ -184,9 +186,17 @@ function makeHandler({ userId = USER_A, rows = [] } = {}) {
       SUPABASE_SECRET_KEY: 'test-only-placeholder',
     },
     loginVerifier: createVerifier(userId, verifiedTokens),
-    clientFactory: () => createMemoryClient(rows, databaseCalls, markers),
+    clientFactory: (url, key, options) => {
+      const authorization = options?.global?.headers?.Authorization;
+      const clientRole = authorization === undefined ? 'privileged' : 'authenticated';
+      clientContexts.push({
+        clientRole,
+        hasVerifiedAuthorization: authorization === `Bearer ${token}`,
+      });
+      return createMemoryClient(rows, databaseCalls, markers, clientRole);
+    },
   });
-  return { handler, token, rows, markers, verifiedTokens, databaseCalls };
+  return { handler, token, rows, markers, verifiedTokens, databaseCalls, clientContexts };
 }
 
 async function call(handler, token, { method = 'GET', id, query = {}, body } = {}) {
@@ -299,9 +309,129 @@ test('verified identity scopes CRUD; browser-supplied identity fields cannot ove
 
   for (const operation of ['select', 'update', 'delete']) {
     assert.ok(setup.databaseCalls.some(entry => entry.operation === operation
+      && entry.clientRole === 'authenticated'
       && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === USER_A)));
   }
+  const nonTemplateNoteCalls = setup.databaseCalls.filter(entry => entry.table === 'training_notes'
+    && !entry.filters.some(filter => filter.column === 'owner_id' && filter.operator === 'is'
+      && filter.value === null));
+  assert.ok(nonTemplateNoteCalls.some(entry => entry.operation === 'insert'));
+  assert.ok(nonTemplateNoteCalls.every(entry => entry.clientRole === 'authenticated'));
+  assert.ok(setup.databaseCalls.filter(entry => entry.table === 'training_note_bootstrap')
+    .every(entry => entry.clientRole === 'privileged'));
+  assert.ok(setup.clientContexts.filter(context => context.clientRole === 'authenticated')
+    .every(context => context.hasVerifiedAuthorization));
+  assert.ok(setup.clientContexts.some(context => context.clientRole === 'privileged'));
   assert.ok(setup.verifiedTokens.length >= 8);
+});
+
+test('user B can CRUD their own notes but cannot access or change user A ownership', async () => {
+  const setupA = makeHandler();
+  const createdA = await call(setupA.handler, setupA.token, {
+    method: 'POST',
+    body: { title: 'A 메모', body: 'A 내용' },
+  });
+  assert.equal(createdA.response.statusCode, 201);
+  assert.deepEqual(Object.keys(createdA.response.body), ['id']);
+
+  const setupB = makeHandler({ userId: USER_B, rows: setupA.rows });
+  const createdB = await call(setupB.handler, setupB.token, {
+    method: 'POST',
+    body: { title: 'B 메모', body: 'B 내용' },
+  });
+  assert.equal(createdB.response.statusCode, 201);
+  const noteA = setupA.rows.find(row => row.public_id === createdA.response.body.id);
+  const noteB = setupA.rows.find(row => row.public_id === createdB.response.body.id);
+  assert.equal(noteA.owner_id, USER_A);
+  assert.equal(noteB.owner_id, USER_B);
+
+  const listA = await call(setupA.handler, setupA.token);
+  const listB = await call(setupB.handler, setupB.token);
+  assert.deepEqual(listA.response.body.map(note => note.id), [noteA.public_id]);
+  assert.deepEqual(listB.response.body.map(note => note.id), [noteB.public_id]);
+
+  const readB = await call(setupB.handler, setupB.token, { id: noteB.public_id });
+  const readAByB = await call(setupB.handler, setupB.token, { id: noteA.public_id });
+  const readBByA = await call(setupA.handler, setupA.token, { id: noteB.public_id });
+  assert.deepEqual(readB.response.body, {
+    id: noteB.public_id,
+    title: 'B 메모',
+    body: 'B 내용',
+  });
+  assert.equal(readAByB.response.statusCode, 404);
+  assert.equal(readBByA.response.statusCode, 404);
+
+  const updateAByB = await call(setupB.handler, setupB.token, {
+    method: 'PUT',
+    id: noteA.public_id,
+    body: { title: '위조한 A 메모', body: '변경 시도' },
+  });
+  const updateBByA = await call(setupA.handler, setupA.token, {
+    method: 'PUT',
+    id: noteB.public_id,
+    body: { title: '위조한 B 메모', body: '변경 시도' },
+  });
+  assert.equal(updateAByB.response.statusCode, 404);
+  assert.equal(updateBByA.response.statusCode, 404);
+
+  const changeOwner = await call(setupB.handler, setupB.token, {
+    method: 'PUT',
+    id: noteB.public_id,
+    body: { title: '소유자 변경', body: '변경 시도', owner_id: USER_A },
+  });
+  assert.equal(changeOwner.response.statusCode, 400);
+  assert.equal(noteB.owner_id, USER_B);
+  assert.equal(noteB.title, 'B 메모');
+
+  const updateB = await call(setupB.handler, setupB.token, {
+    method: 'PUT',
+    id: noteB.public_id,
+    body: { title: 'B 수정 메모', body: 'B 수정 내용' },
+  });
+  assert.equal(updateB.response.statusCode, 200);
+  assert.deepEqual(updateB.response.body, {
+    id: noteB.public_id,
+    title: 'B 수정 메모',
+    body: 'B 수정 내용',
+  });
+  assert.deepEqual(Object.keys(updateB.response.body), ['id', 'title', 'body']);
+  assert.equal(noteB.owner_id, USER_B);
+
+  const deleteAByB = await call(setupB.handler, setupB.token, {
+    method: 'DELETE',
+    id: noteA.public_id,
+  });
+  const deleteBByA = await call(setupA.handler, setupA.token, {
+    method: 'DELETE',
+    id: noteB.public_id,
+  });
+  assert.equal(deleteAByB.response.statusCode, 404);
+  assert.equal(deleteBByA.response.statusCode, 404);
+
+  const deleteB = await call(setupB.handler, setupB.token, {
+    method: 'DELETE',
+    id: noteB.public_id,
+  });
+  assert.equal(deleteB.response.statusCode, 200);
+  assert.deepEqual(deleteB.response.body, { id: noteB.public_id });
+
+  const deleteA = await call(setupA.handler, setupA.token, {
+    method: 'DELETE',
+    id: noteA.public_id,
+  });
+  assert.equal(deleteA.response.statusCode, 200);
+
+  for (const [calls, userId] of [
+    [setupA.databaseCalls, USER_A],
+    [setupB.databaseCalls, USER_B],
+  ]) {
+    assert.ok(calls.some(entry => entry.operation === 'select'
+      && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === userId)));
+    assert.ok(calls.some(entry => entry.operation === 'update'
+      && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === userId)));
+    assert.ok(calls.some(entry => entry.operation === 'delete'
+      && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === userId)));
+  }
 });
 
 test('virtual starter notes are copied into the verified owner once and remain deleted', async () => {
@@ -338,6 +468,22 @@ test('virtual starter notes are copied into the verified owner once and remain d
   const afterDelete = await call(setup.handler, setup.token);
   assert.deepEqual(afterDelete.response.body, []);
   assert.equal(setup.rows.filter(note => note.owner_id === USER_A).length, 0);
+
+  const bootstrapCalls = setup.databaseCalls.filter(entry => entry.table === 'training_note_bootstrap');
+  assert.ok(bootstrapCalls.length > 0);
+  assert.ok(bootstrapCalls.every(entry => entry.clientRole === 'privileged'));
+  const templateReads = setup.databaseCalls.filter(entry => entry.table === 'training_notes'
+    && entry.operation === 'select'
+    && entry.filters.some(filter => filter.column === 'owner_id' && filter.operator === 'is'
+      && filter.value === null));
+  assert.ok(templateReads.length > 0);
+  assert.ok(templateReads.every(entry => entry.clientRole === 'privileged'));
+  const templateCopies = setup.databaseCalls.filter(entry => entry.table === 'training_notes'
+    && entry.operation === 'upsert');
+  assert.ok(templateCopies.length > 0);
+  assert.ok(templateCopies.every(entry => entry.clientRole === 'authenticated'));
+  assert.ok(setup.clientContexts.filter(context => context.clientRole === 'authenticated')
+    .every(context => context.hasVerifiedAuthorization));
 });
 
 test('client cannot choose a non-UUID public ID or inject owner fields on creation', async () => {

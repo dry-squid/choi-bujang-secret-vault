@@ -4,8 +4,8 @@ import { deploymentIdentity } from './deployment-identity.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const config = JSON.parse(await readFile(resolve(root, 'aleph.config.json'), 'utf8'));
-if (![2, 3].includes(config.step)) {
-  throw new Error('이 빌드는 2·3단계 자료 API 설정을 확인합니다.');
+if (![2, 3, 4].includes(config.step)) {
+  throw new Error('이 빌드는 2·3·4단계 자료 API 설정을 확인합니다.');
 }
 await mkdir(resolve(root, 'public'), { recursive: true });
 if (!process.argv.includes('--local')) {
