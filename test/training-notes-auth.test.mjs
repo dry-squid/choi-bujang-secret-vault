@@ -10,7 +10,7 @@ const USER_A = '16fd2706-8baf-433b-82eb-8c7fada847da';
 const USER_B = 'b6f1d8a1-2e5c-4a40-8bcb-49d499168d1d';
 const OTHER_NOTE_ID = 'e826c514-78d8-4932-b989-1b7aa91a7a78';
 
-function createMemoryClient(rows, calls, markers) {
+function createMemoryClient(rows, calls, markers, clientRole) {
   return {
     from(table) {
       const tableRows = table === 'training_note_bootstrap' ? markers : rows;
@@ -20,6 +20,7 @@ function createMemoryClient(rows, calls, markers) {
           table: state.table,
           operation: state.operation,
           filters: [...state.filters],
+          clientRole,
         });
         const matches = row => state.filters.every(({ column, value, operator }) => {
           if (operator === 'in') return value.includes(row[column]);
@@ -177,6 +178,7 @@ function makeHandler({ userId = USER_A, rows = [] } = {}) {
   const verifiedTokens = [];
   const databaseCalls = [];
   const markers = [];
+  const clientContexts = [];
   const token = makeToken(config.identityProvider.issuer);
   const handler = createTrainingNotesHandler({
     env: {
@@ -184,9 +186,17 @@ function makeHandler({ userId = USER_A, rows = [] } = {}) {
       SUPABASE_SECRET_KEY: 'test-only-placeholder',
     },
     loginVerifier: createVerifier(userId, verifiedTokens),
-    clientFactory: () => createMemoryClient(rows, databaseCalls, markers),
+    clientFactory: (url, key, options) => {
+      const authorization = options?.global?.headers?.Authorization;
+      const clientRole = authorization === undefined ? 'privileged' : 'authenticated';
+      clientContexts.push({
+        clientRole,
+        hasVerifiedAuthorization: authorization === `Bearer ${token}`,
+      });
+      return createMemoryClient(rows, databaseCalls, markers, clientRole);
+    },
   });
-  return { handler, token, rows, markers, verifiedTokens, databaseCalls };
+  return { handler, token, rows, markers, verifiedTokens, databaseCalls, clientContexts };
 }
 
 async function call(handler, token, { method = 'GET', id, query = {}, body } = {}) {
@@ -299,8 +309,19 @@ test('verified identity scopes CRUD; browser-supplied identity fields cannot ove
 
   for (const operation of ['select', 'update', 'delete']) {
     assert.ok(setup.databaseCalls.some(entry => entry.operation === operation
+      && entry.clientRole === 'authenticated'
       && entry.filters.some(filter => filter.column === 'owner_id' && filter.value === USER_A)));
   }
+  const nonTemplateNoteCalls = setup.databaseCalls.filter(entry => entry.table === 'training_notes'
+    && !entry.filters.some(filter => filter.column === 'owner_id' && filter.operator === 'is'
+      && filter.value === null));
+  assert.ok(nonTemplateNoteCalls.some(entry => entry.operation === 'insert'));
+  assert.ok(nonTemplateNoteCalls.every(entry => entry.clientRole === 'authenticated'));
+  assert.ok(setup.databaseCalls.filter(entry => entry.table === 'training_note_bootstrap')
+    .every(entry => entry.clientRole === 'privileged'));
+  assert.ok(setup.clientContexts.filter(context => context.clientRole === 'authenticated')
+    .every(context => context.hasVerifiedAuthorization));
+  assert.ok(setup.clientContexts.some(context => context.clientRole === 'privileged'));
   assert.ok(setup.verifiedTokens.length >= 8);
 });
 
@@ -447,6 +468,22 @@ test('virtual starter notes are copied into the verified owner once and remain d
   const afterDelete = await call(setup.handler, setup.token);
   assert.deepEqual(afterDelete.response.body, []);
   assert.equal(setup.rows.filter(note => note.owner_id === USER_A).length, 0);
+
+  const bootstrapCalls = setup.databaseCalls.filter(entry => entry.table === 'training_note_bootstrap');
+  assert.ok(bootstrapCalls.length > 0);
+  assert.ok(bootstrapCalls.every(entry => entry.clientRole === 'privileged'));
+  const templateReads = setup.databaseCalls.filter(entry => entry.table === 'training_notes'
+    && entry.operation === 'select'
+    && entry.filters.some(filter => filter.column === 'owner_id' && filter.operator === 'is'
+      && filter.value === null));
+  assert.ok(templateReads.length > 0);
+  assert.ok(templateReads.every(entry => entry.clientRole === 'privileged'));
+  const templateCopies = setup.databaseCalls.filter(entry => entry.table === 'training_notes'
+    && entry.operation === 'upsert');
+  assert.ok(templateCopies.length > 0);
+  assert.ok(templateCopies.every(entry => entry.clientRole === 'authenticated'));
+  assert.ok(setup.clientContexts.filter(context => context.clientRole === 'authenticated')
+    .every(context => context.hasVerifiedAuthorization));
 });
 
 test('client cannot choose a non-UUID public ID or inject owner fields on creation', async () => {
