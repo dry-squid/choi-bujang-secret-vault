@@ -22,6 +22,51 @@
 
 4단계 migration `20261208210000_authenticated_training_notes_rls.sql`은 `public.training_notes`만 대상으로 `authenticated`에 SELECT·INSERT·UPDATE·DELETE 테이블 권한을 주고, 네 동작 모두 `owner_id = auth.uid()`인 행으로 제한합니다. `PUBLIC`과 `anon` 권한을 취소하고, 기존 `service_role` 권한과 다른 테이블은 변경하지 않습니다. 이 migration은 이 작업에서 파일로 추가했으며 Supabase에는 실행하지 않았습니다. 사용자가 보고한 권한 화면 결과는 `anon` 권한 없음, `authenticated`는 네 CRUD 권한만 있음입니다. 화면은 사용자가 제공한 확인이며 이 작업에서 DB에 접속해 독립 검증하지 않았습니다.
 
+4단계 migration 다음에 `20261208220000_authenticated_training_notes_sequence_usage.sql`을 Supabase **SQL Editor**에서 실행하세요. 인증된 사용자에게 `training_notes.id` identity sequence의 `USAGE` 권한을 추가해 authenticated note inserts가 sequence를 사용할 수 있게 합니다.
+
+```sql
+GRANT USAGE ON SEQUENCE public.training_notes_id_seq TO authenticated;
+```
+
+이 migration은 sequence 권한만 변경합니다. 제공된 최신 읽기 전용 진단에서는 sequence 권한과 `training_notes` 권한은 존재하지만 `training_note_bootstrap` 테이블은 없었습니다. API 첫 목록 요청은 해당 테이블을 먼저 조회하므로, 기존 DB에는 다음 6단계 migration을 적용하세요.
+
+`20261208230000_training_note_bootstrap.sql`은 bootstrap 테이블을 `IF NOT EXISTS`로 만들고 RLS를 활성화한 뒤, `PUBLIC`, `anon`, `authenticated`, `service_role`의 기존 권한을 모두 취소하고 `service_role`에 SELECT·INSERT만 부여합니다. 기존 Supabase DB에서 실행할 정확한 SQL입니다.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.training_note_bootstrap (
+  owner_id uuid PRIMARY KEY,
+  initialized_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.training_note_bootstrap ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL PRIVILEGES ON TABLE public.training_note_bootstrap
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, INSERT ON TABLE public.training_note_bootstrap TO service_role;
+```
+
+`authenticated`에는 bootstrap 테이블 권한을 주지 않습니다. 운영 DB를 직접 조회하거나 변경하지 않았으며, migration은 저장소에만 추가했습니다.
+
+Stage 3 migration은 이미 `public_id` UUID와 unique index를 정의하지만, 기존 DB에 그 변경이 반영되지 않은 경우에는 bootstrap migration 다음에 `20261208233000_training_notes_public_id_repair.sql`을 실행하세요. 이 forward migration은 `public_id` 컬럼을 추가하고 NULL을 UUID로 백필한 뒤 기본값과 NOT NULL, unique index를 보장합니다. 기존 DB에서 실행할 SQL입니다.
+
+```sql
+ALTER TABLE public.training_notes
+  ADD COLUMN IF NOT EXISTS public_id uuid;
+
+UPDATE public.training_notes
+SET public_id = gen_random_uuid()
+WHERE public_id IS NULL;
+
+ALTER TABLE public.training_notes
+  ALTER COLUMN public_id SET DEFAULT gen_random_uuid(),
+  ALTER COLUMN public_id SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS training_notes_public_id_key
+  ON public.training_notes (public_id);
+```
+
+Stage 5의 구체적인 계약은 아직 제공되지 않았으므로 이 변경에는 포함하지 않았습니다.
+
 `npm run bundle`의 자기 점검은 실제 로컬 HTTP 요청으로 비로그인 `/api/training-notes`가 HTTP 401로 거부되는지 확인하고 응답 상태와 비민감 요약을 기록합니다. 이는 배포 점검이나 심판 판정이 아닙니다. 로그인된 CRUD와 A/B 소유자 경계는 `node --test test/training-notes-auth.test.mjs test/supabase-auth-ui.test.mjs test/package-starter.test.mjs test/r5.test.mjs`로 로컬 테스트합니다. API의 A/B 테스트는 가상 로그인 검증기와 메모리 DB를 사용하며 실제 계정 요청은 아닙니다. 브라우저와 Production 배포의 A/B 동작은 아직 확인하지 않았습니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 로그인 API의 DB 요청은 설정 오류를 반환합니다.
 
 ## 가상 메모 문구 노출 확인
