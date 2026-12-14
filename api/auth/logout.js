@@ -7,7 +7,7 @@ export default async function handler(request, response) {
   const session = openSession(readCookie(request));
   clearSessionCookie(response);
   if (session?.access_token) {
-    try { await authRequest('logout', {}, process.env); } catch { /* local cookie is still revoked */ }
+    try { await authRequest('logout', {}, process.env, session.access_token); } catch { /* local cookie is still revoked */ }
   }
   return response.status(200).json({ ok: true });
 }
