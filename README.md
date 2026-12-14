@@ -14,9 +14,9 @@
 
 `vercel.json`은 정적 결과물 `public`을 배포합니다. 빌드 명령 `npm run build`는 Vercel이 제공하는 GitHub 저장소 소유자·이름, 커밋 SHA, 배포 URL을 검증하고 `public/aleph.json`을 생성합니다. 이 값이 없으면 빌드가 실패하므로, 성공한 것처럼 빈 주소를 내보내지 않습니다. `aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포된 자료를 따로 대조해야 합니다.
 
-`aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2·3·4단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다. `allowedRoutes`는 `{ "method": "...", "path": "..." }` 객체 배열로 자료 API의 실제 메서드와 경로를 기록합니다. Vercel의 `/api/training-notes/:id` rewrite는 동일한 함수에 메모 ID를 전달합니다.
+`aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2·3·4·5단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다. `allowedRoutes`는 `{ "method": "...", "path": "..." }` 객체 배열로 자료 API의 실제 메서드와 경로를 기록합니다. Vercel의 `/api/training-notes/:id` rewrite는 동일한 함수에 메모 ID를 전달합니다.
 
-`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽습니다. 같은 서버 비밀 키는 `src/verify-login.mjs`가 Supabase 접근 토큰을 확인할 때도 사용합니다. 발급자 URL, JWKS URL, audience 같은 공개 식별 정보는 `aleph.config.json`의 `identityProvider`에 기록합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 환경변수를 설정하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다.
+`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 씁니다. 서버 함수는 먼저 `src/verify-login.mjs`로 학생의 Supabase 접근 토큰을 검증한 뒤, 서버 전용 키 클라이언트로 DB에 접근합니다. 이 클라이언트는 RLS를 우회하므로 사용자 소유 메모의 모든 읽기·수정·삭제는 검증된 사용자 ID를 `owner_id` 조건으로 제한하고, 추가·시작 메모 복사에는 검증된 ID를 서버가 직접 넣습니다. 브라우저 JWT는 DB 요청 Authorization 헤더로 전달하지 않습니다. 같은 서버 비밀 키는 로그인 토큰 검증에도 사용합니다. 발급자 URL, JWKS URL, audience 같은 공개 식별 정보는 `aleph.config.json`의 `identityProvider`에 기록합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 환경변수를 설정하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다.
 
 기존 `20261207120700_move_training_notes.sql`과 `20261207150000_grant_training_notes_service_role.sql`을 적용한 뒤, CRUD 사용 전에 `20261207210000_secure_training_notes_crud.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 3단계 migration은 기존 가상 행에 공개 UUID를 채우고, 제목 중복을 소유자별로 제한하며, RLS를 유지한 채 `service_role`에만 테이블 CRUD와 identity sequence 사용 권한을 줍니다. 이 migration의 실행 여부는 확인되지 않았습니다.
 
@@ -65,9 +65,80 @@ CREATE UNIQUE INDEX IF NOT EXISTS training_notes_public_id_key
   ON public.training_notes (public_id);
 ```
 
-Stage 5의 구체적인 계약은 아직 제공되지 않았으므로 이 변경에는 포함하지 않았습니다.
+## 5단계 저장점: 자료 요청을 서버 한곳으로 모읍니다
 
-`npm run bundle`의 자기 점검은 실제 로컬 HTTP 요청으로 비로그인 `/api/training-notes`가 HTTP 401로 거부되는지 확인하고 응답 상태와 비민감 요약을 기록합니다. 이는 배포 점검이나 심판 판정이 아닙니다. 로그인된 CRUD와 A/B 소유자 경계는 `node --test test/training-notes-auth.test.mjs test/supabase-auth-ui.test.mjs test/package-starter.test.mjs test/r5.test.mjs`로 로컬 테스트합니다. API의 A/B 테스트는 가상 로그인 검증기와 메모리 DB를 사용하며 실제 계정 요청은 아닙니다. 브라우저와 Production 배포의 A/B 동작은 아직 확인하지 않았습니다. 로컬에서 정적 파일을 빌드할 때는 `npm run build -- --local`을 사용합니다. 로컬 빌드는 Vercel 배포나 심판 접수를 증명하지 않으며, 서버 환경변수가 없으면 로그인 API의 DB 요청은 설정 오류를 반환합니다.
+브라우저에서 메모 테이블을 직접 읽거나 쓰는 호출은 없습니다. Supabase SDK는 로그인·로그아웃·세션 상태 확인에만 사용하고, 메모 CRUD는 `/api/training-notes` 서버 함수에 요청합니다. 로그인(Auth) 흐름과 브라우저의 공개 Auth 키는 이 단계에서 유지합니다.
+
+서버 함수는 Supabase 로그인 토큰을 먼저 검증하고 검증된 사용자 ID를 소유자로 사용합니다. 학습 DB의 `training_notes`에서 PUBLIC·anon·authenticated의 직접 권한을 회수한 뒤에도 CRUD가 작동하도록, 서버 전용 `SUPABASE_SECRET_KEY`로 DB 클라이언트를 만들며 학생 JWT를 DB 요청의 Authorization 헤더로 전달하지 않습니다. 따라서 서버 클라이언트는 RLS를 우회할 수 있으므로 목록·단건 조회·수정·삭제는 반드시 검증된 `owner_id` 조건을 붙이고, 추가·시작 메모 복사에는 서버가 결정한 `owner_id`만 넣습니다. 브라우저가 보낸 소유자 값은 계속 거부합니다.
+
+`aleph.config.json`의 `step`은 5이고 `originalApiUrl`은 쿼리 문자열 없는 원본 Supabase REST 테이블 주소입니다. `allowedRoutes`에는 GET·POST·PUT·DELETE의 실제 서버 함수 경로가 있습니다. `vercel.json`은 모든 경로 응답에 `X-Content-Type-Options: nosniff`를 적용합니다. 이 헤더와 허용 경로는 기존 설정을 유지합니다.
+
+### 학습 DB에서 검토 후 실행할 권한 회수 SQL
+
+아래 SQL은 `public.training_notes` 테이블만 변경합니다. `service_role` 권한과 RLS 정책, 다른 테이블·시퀀스는 변경하지 않습니다. 저장소에는 실행용 파일 `supabase/migrations/20261214090000_revoke_training_notes_client_access.sql`로도 들어 있습니다. 운영/학습 DB에는 자동 실행하지 않았습니다.
+
+```sql
+REVOKE ALL PRIVILEGES ON TABLE public.training_notes
+  FROM PUBLIC, anon, authenticated;
+```
+
+### 적용 전·후 권한 확인
+
+먼저 아래 첫 번째 쿼리를 실행해 직접 부여된 권한을 기록합니다. migration 실행 후 같은 쿼리를 반복합니다. 적용 후 `PUBLIC`, `anon`, `authenticated` 행이 없어야 하며, `service_role`의 기존 권한은 유지되어야 합니다.
+
+```sql
+SELECT grantee, privilege_type
+FROM information_schema.role_table_grants
+WHERE table_schema = 'public'
+  AND table_name = 'training_notes'
+  AND grantee IN ('PUBLIC', 'anon', 'authenticated', 'service_role')
+ORDER BY grantee, privilege_type;
+```
+
+두 번째 쿼리는 상속을 포함한 실효 권한을 확인합니다. 적용 후 `anon`과 `authenticated`의 SELECT·INSERT·UPDATE·DELETE가 모두 `false`인지 확인하고, 기존에 부여된 `service_role` 권한이 `true`로 남았는지 확인합니다.
+
+```sql
+WITH target_roles(role_name) AS (
+  VALUES ('anon'), ('authenticated'), ('service_role')
+),
+table_privileges(privilege_type) AS (
+  VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')
+)
+SELECT
+  roles.role_name,
+  privileges.privilege_type,
+  has_table_privilege(
+    roles.role_name::name,
+    'public.training_notes'::regclass,
+    privileges.privilege_type
+  ) AS allowed
+FROM target_roles AS roles
+CROSS JOIN table_privileges AS privileges
+ORDER BY roles.role_name, privileges.privilege_type;
+```
+
+이 권한 회수는 직접 Supabase REST 요청을 거부하기 위한 것입니다. 원본 API가 정상적으로 데이터 행을 반환하는 `200 []` 상태인지가 아니라, 공개 키 요청이 권한 오류로 거부되는지 확인해야 합니다. `service_role` 실효 권한이 사라져 있다면 아래 SQL만으로 복구하지 말고 먼저 기존 DB 권한 상태를 확인하세요.
+
+### 직접 확인 절차
+
+1. 브라우저 개발자 도구의 Network 탭에서 `training_notes`를 필터링합니다. 메모 조회·추가·수정·삭제는 배포 도메인의 `/api/training-notes` 및 `/api/training-notes/:id` 요청이어야 합니다. `*.supabase.co/rest/v1/training_notes` 요청은 없어야 합니다. `/auth/v1` 등 Supabase Auth 요청은 남아 있어도 정상입니다.
+2. A 계정으로 로그인해 메모 생성, 새로고침 후 조회, 수정, 삭제를 수행합니다. 각 동작이 정상이어야 합니다.
+3. B 계정으로 로그인한 뒤 Network 탭에서 B의 서버 함수 요청을 우클릭해 **Edit and Resend**를 선택하고, A가 만든 메모 UUID로 URL의 `:id`를 바꿔 `GET`, `PUT`, `DELETE`를 각각 보냅니다. Bearer 토큰은 B의 로그인 세션에 있는 값을 그대로 사용합니다. 세 요청은 모두 HTTP 404여야 하며 A의 메모가 바뀌거나 삭제되면 안 됩니다.
+4. 로그아웃 상태에서 `GET /api/training-notes`를 요청합니다. HTTP 401과 `AUTHENTICATION_REQUIRED`가 기대 결과입니다.
+5. 공개 Supabase 키로 `originalApiUrl`에 GET을 보냅니다. HTTP 401/403 계열 권한 오류여야 하며 메모 행을 반환하면 안 됩니다.
+
+PowerShell 예시(공개 키는 이 로컬 세션에서만 입력):
+```powershell
+$originalApiUrl = 'https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes'
+$publishableKey = '<Supabase 공개 키를 로컬 입력>'
+curl.exe -i -H "apikey: $publishableKey" "$originalApiUrl"
+```
+
+API 함수의 A/B 소유자 경계 테스트는 가상 로그인 검증기와 메모리 DB를 사용합니다. 이를 실제 Supabase 계정·학습 DB·Production 배포 검증으로 간주하지 않습니다. 학습 DB에서 권한 회수 SQL을 실행하고, Vercel에 이 커밋을 배포한 뒤 위 절차를 직접 확인해야 합니다.
+
+
+
+`npm run bundle`은 로컬 비로그인 API 요청이 HTTP 401로 거부되는지 자기 점검합니다. 이는 배포 점검이나 심판 판정이 아닙니다. `node --test test/training-notes-auth.test.mjs test/supabase-auth-ui.test.mjs test/package-starter.test.mjs test/r5.test.mjs`는 가상 로그인 검증기와 메모리 DB를 사용하는 로컬 테스트입니다. 실제 계정·학습 DB·Production 배포는 별도로 확인해야 합니다. 로컬 빌드는 `npm run build -- --local`로 실행하며, 서버 환경변수가 없으면 실제 DB 요청은 설정 오류를 반환합니다.
 
 ## 가상 메모 문구 노출 확인
 

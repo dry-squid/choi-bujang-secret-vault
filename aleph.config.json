@@ -1,5 +1,5 @@
 {
-  "step": 4,
+  "step": 5,
   "repoUrl": "https://github.com/dry-squid/choi-bujang-secret-vault",
   "publicAppUrl": "https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app",
   "sampleMarker": "SAMPLE_NOTE_1",
@@ -16,6 +16,6 @@
     { "method": "PUT", "path": "/api/training-notes/:id" },
     { "method": "DELETE", "path": "/api/training-notes/:id" }
   ],
-  "originalApiUrl": null,
+  "originalApiUrl": "https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes",
   "restoreRoute": null
 }

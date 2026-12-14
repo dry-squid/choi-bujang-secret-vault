@@ -31,8 +31,9 @@ test('build identity uses Vercel Git and deployment metadata', () => {
   assert.throws(() => deploymentIdentity({ ...env, VERCEL_GIT_COMMIT_SHA: 'short' }, config));
 });
 
-test('build identity accepts step four and rejects unsupported steps', () => {
+test('build identity accepts steps four and five and rejects unsupported steps', () => {
   assert.equal(deploymentIdentity(env, { ...config, step: 4 }).step, 4);
+  assert.equal(deploymentIdentity(env, { ...config, step: 5 }).step, 5);
   assert.throws(() => deploymentIdentity(env, { ...config, step: 1 }));
 });
 
@@ -45,6 +46,13 @@ test('third-stage attack check makes a real local request and records only its o
 
 test('fourth-stage attack check makes a real local request and records only its observed response', async () => {
   const [result] = await runAttackChecks({ ...config, step: 4 });
+  assert.equal(result.attackId, 'anonymous_training_notes_read');
+  assert.equal(result.expected, '로컬 비로그인 API가 메모 없이 HTTP 401로 거부');
+  assert.equal(result.observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+});
+
+test('fifth-stage attack check keeps the anonymous local API denial check', async () => {
+  const [result] = await runAttackChecks({ ...config, step: 5 });
   assert.equal(result.attackId, 'anonymous_training_notes_read');
   assert.equal(result.expected, '로컬 비로그인 API가 메모 없이 HTTP 401로 거부');
   assert.equal(result.observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');

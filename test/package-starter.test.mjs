@@ -98,7 +98,24 @@ test('4단계 migration은 training_notes에 authenticated owner-scoped CRUD만 
   assert.doesNotMatch(migration, /\bservice_role\b|training_note_bootstrap/iu);
 });
 
-test('5단계 migration은 authenticated에 training_notes identity sequence USAGE만 부여한다', async () => {
+test('5단계 migration은 training_notes의 PUBLIC·anon·authenticated 직접 권한만 회수한다', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261214090000_revoke_training_notes_client_access.sql', import.meta.url),
+    'utf8',
+  );
+  assert.equal(
+    migration.replace(/\r\n/gu, '\n').trim(),
+    [
+      '-- Stage 5: deny direct table access to browser-facing database roles.',
+      '-- Keep the existing service_role grants for the authenticated server function.',
+      'REVOKE ALL PRIVILEGES ON TABLE public.training_notes',
+      '  FROM PUBLIC, anon, authenticated;',
+    ].join('\n'),
+  );
+  assert.doesNotMatch(migration, /\b(?:GRANT|DROP|ALTER)\b|\btraining_note_bootstrap\b/iu);
+});
+
+test('기존 sequence migration은 authenticated에 identity sequence USAGE만 부여한다', async () => {
   const migration = await readFile(
     new URL('../supabase/migrations/20261208220000_authenticated_training_notes_sequence_usage.sql', import.meta.url),
     'utf8',
@@ -156,9 +173,10 @@ test('후속 migration은 public_id를 보완하고 유일성을 보장한다', 
   );
 });
 
-test('4단계 설정은 실제 CRUD 경로를 method/path 객체로 제출한다', async () => {
+test('5단계 설정은 실제 CRUD 경로와 쿼리 없는 원본 HTTPS 주소를 제출한다', async () => {
   const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
-  assert.equal(config.step, 4);
+  assert.equal(config.step, 5);
+  assert.equal(config.originalApiUrl, 'https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes');
   assert.deepEqual(config.allowedRoutes, [
     { method: 'GET', path: '/api/training-notes' },
     { method: 'POST', path: '/api/training-notes' },

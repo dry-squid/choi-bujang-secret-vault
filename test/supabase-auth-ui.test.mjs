@@ -32,6 +32,13 @@ test('로그아웃 상태는 메모를 비우고 로그인 토큰을 API에 전�
   assert.match(html, /content\.textContent = note\.body;/u);
 });
 
+test('브라우저는 메모 자료 CRUD를 서버 함수로 보내고 Supabase 직접 테이블 호출을 하지 않는다', () => {
+  assert.doesNotMatch(html, /supabase\.from\s*\(/u);
+  assert.match(html, /sendNoteRequest\('\/api\/training-notes', 'GET'/u);
+  assert.match(html, /sendNoteRequest\(url, method, accessToken/u);
+  assert.match(html, /sendNoteRequest\(`\/api\/training-notes\/\$\{encodeURIComponent\(id\)\}`, 'DELETE'/u);
+});
+
 test('인증된 사용자는 본인 메모를 생성·수정·삭제할 수 있다', () => {
   assert.match(html, /id="note-form"/u);
   assert.match(html, /sendNoteRequest\(url, method, accessToken, \{/u);
