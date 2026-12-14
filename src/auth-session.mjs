@@ -1,6 +1,4 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import config from '../aleph.config.json' with { type: 'json' };
-
 export const COOKIE_NAME = 'bb_session';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
