@@ -18,7 +18,9 @@ test('세션 쿠키는 AES-GCM 암호문으로 왕복한다', () => {
 
 test('변조되거나 다른 키로 암호화된 세션은 거부한다', () => {
   const sealed = sealSession(session, env);
-  const tampered = sealed.slice(0, -1) + (sealed.endsWith('a') ? 'b' : 'a');
+  const parts = sealed.split('.');
+  parts[2] = (parts[2][0] === 'A' ? 'B' : 'A') + parts[2].slice(1);
+  const tampered = parts.join('.');
   assert.equal(openSession(tampered, env), null);
   assert.equal(openSession(sealed, { AUTH_COOKIE_SECRET: Buffer.alloc(32, 8).toString('base64') }), null);
 });
