@@ -74,11 +74,11 @@ export function supabaseSettings(env = process.env) {
   return { url: parsed.origin, key };
 }
 
-export async function authRequest(path, body, env = process.env) {
+export async function authRequest(path, body, env = process.env, accessToken = null) {
   const { url, key } = supabaseSettings(env);
   const response = await fetch(`${url}/auth/v1/${path}`, {
     method: 'POST',
-    headers: { apikey: key, 'content-type': 'application/json' },
+    headers: { apikey: key, 'content-type': 'application/json', ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) },
     body: JSON.stringify(body),
     cache: 'no-store',
   });
