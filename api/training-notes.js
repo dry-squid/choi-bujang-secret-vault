@@ -118,10 +118,10 @@ export function createTrainingNotesHandler({
       return response.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
     }
 
-    if (['POST', 'PUT', 'DELETE'].includes(method) && !requireSameOrigin(request)) {
+    const cookieSession = openSession(readCookie(request), env);
+    if (cookieSession && ['POST', 'PUT', 'DELETE'].includes(method) && !requireSameOrigin(request)) {
       return response.status(403).json({ error: 'ORIGIN_NOT_ALLOWED' });
     }
-    const cookieSession = openSession(readCookie(request), env);
     const authorization = request.headers?.authorization
       ?? (cookieSession?.access_token ? `Bearer ${cookieSession.access_token}` : null);
     if (typeof authorization !== 'string' || !authorization) {
