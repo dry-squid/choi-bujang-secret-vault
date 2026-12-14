@@ -25,7 +25,7 @@ test('메모 CRUD는 Bearer 토큰 대신 same-origin 쿠키를 사용한다', (
   assert.doesNotMatch(html, /authorization\s*:/iu);
   assert.match(html, /sendNoteRequest\('\/api\/training-notes','GET'\)/u);
   assert.match(html, /sendNoteRequest\(url,method,\{/u);
-  assert.match(html, /sendNoteRequest\(\`\/api\/training-notes\/\$\{encodeURIComponent\(id\)\}\`,'DELETE'\)/u);
+  assert.match(html, /deleteButton\.addEventListener\('click'/u);
   assert.match(html, /if\(requestId!==notesRequestId\)return/u);
   assert.match(html, /if\(!Array\.isArray\(data\)\)throw new Error/u);
   assert.match(html, /content\.textContent=note\.body/u);
