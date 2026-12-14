@@ -16,7 +16,12 @@
 
 `aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2·3·4·5단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다. `allowedRoutes`는 `{ "method": "...", "path": "..." }` 객체 배열로 자료 API의 실제 메서드와 경로를 기록합니다. Vercel의 `/api/training-notes/:id` rewrite는 동일한 함수에 메모 ID를 전달합니다.
 
-`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 씁니다. 서버 함수는 먼저 `src/verify-login.mjs`로 학생의 Supabase 접근 토큰을 검증한 뒤, 서버 전용 키 클라이언트로 DB에 접근합니다. 이 클라이언트는 RLS를 우회하므로 사용자 소유 메모의 모든 읽기·수정·삭제는 검증된 사용자 ID를 `owner_id` 조건으로 제한하고, 추가·시작 메모 복사에는 검증된 ID를 서버가 직접 넣습니다. 브라우저 JWT는 DB 요청 Authorization 헤더로 전달하지 않습니다. 같은 서버 비밀 키는 로그인 토큰 검증에도 사용합니다. 발급자 URL, JWKS URL, audience 같은 공개 식별 정보는 `aleph.config.json`의 `identityProvider`에 기록합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, AUTH_COOKIE_SECRET 네 환경변수를 설정하세요. SUPABASE_PUBLISHABLE_KEY는 서버 함수에서만 사용합니다. AUTH_COOKIE_SECRET은 32바이트 난수의 Base64 값이어야 합니다. PowerShell에서 [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))로 생성한 뒤 Vercel 서버 환경변수에 직접 입력하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다.
+`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 씁니다. 서버 함수는 먼저 `src/verify-login.mjs`로 학생의 Supabase 접근 토큰을 검증한 뒤, 서버 전용 키 클라이언트로 DB에 접근합니다. 이 클라이언트는 RLS를 우회하므로 사용자 소유 메모의 모든 읽기·수정·삭제는 검증된 사용자 ID를 `owner_id` 조건으로 제한하고, 추가·시작 메모 복사에는 검증된 ID를 서버가 직접 넣습니다. 브라우저 JWT는 DB 요청 Authorization 헤더로 전달하지 않습니다. 같은 서버 비밀 키는 로그인 토큰 검증에도 사용합니다. 발급자 URL, JWKS URL, audience 같은 공개 식별 정보는 `aleph.config.json`의 `identityProvider`에 기록합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, AUTH_COOKIE_SECRET 네 환경변수를 설정하세요. SUPABASE_PUBLISHABLE_KEY는 서버 함수에서만 사용합니다. AUTH_COOKIE_SECRET은 32바이트 난수의 Base64 값이어야 합니다. PowerShell에서 $bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$AUTH_COOKIE_SECRET = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+$AUTH_COOKIE_SECRET로 생성한 뒤 Vercel 서버 환경변수에 직접 입력하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다.
 
 기존 `20261207120700_move_training_notes.sql`과 `20261207150000_grant_training_notes_service_role.sql`을 적용한 뒤, CRUD 사용 전에 `20261207210000_secure_training_notes_crud.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 3단계 migration은 기존 가상 행에 공개 UUID를 채우고, 제목 중복을 소유자별로 제한하며, RLS를 유지한 채 `service_role`에만 테이블 CRUD와 identity sequence 사용 권한을 줍니다. 이 migration의 실행 여부는 확인되지 않았습니다.
 
@@ -71,7 +76,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS training_notes_public_id_key
 
 Vercel 서버 환경변수는 SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, AUTH_COOKIE_SECRET입니다. SUPABASE_PUBLISHABLE_KEY는 Auth 서버 요청에만 사용하며 브라우저에 노출하지 않습니다. AUTH_COOKIE_SECRET은 32바이트 난수의 Base64 인코딩 값이어야 합니다. PowerShell 생성 명령:
 ```powershell
-[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$AUTH_COOKIE_SECRET = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+$AUTH_COOKIE_SECRET
 ```
 생성된 값은 Vercel Settings → Environment Variables에 직접 입력하고 채팅·Git·코드에 붙여넣지 마세요. 환경변수를 추가하거나 변경한 뒤에는 Production과 Preview 배포를 다시 생성해야 합니다.
 
