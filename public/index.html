@@ -73,237 +73,80 @@
     <ul id="notes" aria-live="polite" hidden></ul>
   </main>
   <script type="module">
-    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/+esm';
-
-    const supabase = createClient(
-      'https://ameazrqagbqeahbxeaou.supabase.co',
-      'sb_publishable_LauSqxmZhcRAnpxjRNgrwA_qKYHAj2h',
-    );
-    const loginForm = document.querySelector('#login-form');
-    const loginButton = document.querySelector('#login-button');
-    const signedIn = document.querySelector('#signed-in');
-    const accountStatus = document.querySelector('#account-status');
-    const logoutButton = document.querySelector('#logout-button');
-    const authMessage = document.querySelector('#auth-message');
-    const notesStatus = document.querySelector('#notes-status');
-    const notesList = document.querySelector('#notes');
-    const noteEditor = document.querySelector('#note-editor');
-    const noteForm = document.querySelector('#note-form');
-    const noteIdInput = document.querySelector('#note-id');
-    const noteTitleInput = document.querySelector('#note-title');
-    const noteBodyInput = document.querySelector('#note-body');
-    const saveNoteButton = document.querySelector('#save-note-button');
-    const cancelEditButton = document.querySelector('#cancel-edit-button');
-    let currentSession = null;
-    let activeAccessToken = null;
-    let notesRequestId = 0;
-
-    function showAuthMessage(message = '', isError = false) {
-      authMessage.textContent = message;
-      authMessage.dataset.error = String(isError);
+    const $ = selector => document.querySelector(selector);
+    const loginForm=$('#login-form'), loginButton=$('#login-button'), signedIn=$('#signed-in');
+    const accountStatus=$('#account-status'), logoutButton=$('#logout-button'), authMessage=$('#auth-message');
+    const notesStatus=$('#notes-status'), notesList=$('#notes'), noteEditor=$('#note-editor');
+    const noteForm=$('#note-form'), noteIdInput=$('#note-id'), noteTitleInput=$('#note-title');
+    const noteBodyInput=$('#note-body'), saveNoteButton=$('#save-note-button'), cancelEditButton=$('#cancel-edit-button');
+    let currentUser=null, activeUserId=null, notesRequestId=0;
+    function showAuthMessage(message='',isError=false){authMessage.textContent=message;authMessage.dataset.error=String(isError);}
+    function resetNoteForm(){noteForm.reset();noteIdInput.value='';saveNoteButton.textContent='메모 추가';cancelEditButton.hidden=true;}
+    function clearNotes(message){notesRequestId++;notesList.replaceChildren();notesList.hidden=true;noteEditor.hidden=true;resetNoteForm();notesStatus.textContent=message;notesStatus.hidden=false;}
+    async function sendNoteRequest(url,method,body){
+      const response=await fetch(url,{method,credentials:'same-origin',cache:'no-store',headers:body?{'content-type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});
+      if(!response.ok){let detail=`HTTP ${response.status}`;try{const result=await response.json();if(typeof result.error==='string')detail=result.error;}catch{}throw new Error(detail);}
+      return response.status===204?null:response.json();
     }
-
-    function clearNotes(message) {
-      notesRequestId++;
-      notesList.replaceChildren();
-      notesList.hidden = true;
-      noteEditor.hidden = true;
-      resetNoteForm();
-      notesStatus.textContent = message;
-      notesStatus.hidden = false;
-    }
-
-    function resetNoteForm() {
-      noteForm.reset();
-      noteIdInput.value = '';
-      saveNoteButton.textContent = '메모 추가';
-      cancelEditButton.hidden = true;
-    }
-
-    async function sendNoteRequest(url, method, accessToken, body) {
-      const response = await fetch(url, {
-        method,
-        cache: 'no-store',
-        headers: {
-          authorization: `Bearer ${accessToken}`,
-          ...(body ? { 'content-type': 'application/json' } : {}),
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
-      if (!response.ok) {
-        let detail = `HTTP ${response.status}`;
-        try {
-          const result = await response.json();
-          if (typeof result.error === 'string') detail = result.error;
-        } catch {
-          // Keep the HTTP status when the server response is not JSON.
-        }
-        throw new Error(detail);
-      }
-      return response.status === 204 ? null : response.json();
-    }
-
-    async function loadNotes(accessToken) {
-      const requestId = ++notesRequestId;
-      notesList.replaceChildren();
-      notesList.hidden = true;
-      notesStatus.textContent = '자료를 불러오는 중입니다.';
-      notesStatus.hidden = false;
-      try {
-        const data = await sendNoteRequest('/api/training-notes', 'GET', accessToken);
-        if (!Array.isArray(data)) throw new Error('학습 자료 형식이 올바르지 않습니다.');
-        if (requestId !== notesRequestId) return;
-        notesList.replaceChildren(...data.map(note => {
-          const item = document.createElement('li');
-          const title = document.createElement('strong');
-          const content = document.createElement('span');
-          const actions = document.createElement('div');
-          const editButton = document.createElement('button');
-          const deleteButton = document.createElement('button');
-          title.textContent = note.title;
-          content.textContent = note.body;
-          actions.className = 'note-actions';
-          editButton.type = 'button';
-          editButton.textContent = '수정';
-          editButton.addEventListener('click', () => {
-            noteIdInput.value = note.id;
-            noteTitleInput.value = note.title;
-            noteBodyInput.value = note.body;
-            saveNoteButton.textContent = '수정 저장';
-            cancelEditButton.hidden = false;
-            noteTitleInput.focus();
+    async function loadNotes(){
+      const requestId=++notesRequestId;notesList.replaceChildren();notesList.hidden=true;notesStatus.textContent='자료를 불러오는 중입니다.';notesStatus.hidden=false;
+      try{
+        const data=await sendNoteRequest('/api/training-notes','GET');
+        if(!Array.isArray(data))throw new Error('학습 자료 형식이 올바르지 않습니다.');
+        if(requestId!==notesRequestId)return;
+        notesList.replaceChildren(...data.map(note=>{
+          const item=document.createElement('li'),title=document.createElement('strong'),content=document.createElement('span');
+          const actions=document.createElement('div'),editButton=document.createElement('button'),deleteButton=document.createElement('button');
+          title.textContent=note.title;content.textContent=note.body;actions.className='note-actions';
+          editButton.type='button';editButton.textContent='수정';editButton.addEventListener('click',()=>{
+            noteIdInput.value=note.id;noteTitleInput.value=note.title;noteBodyInput.value=note.body;
+            saveNoteButton.textContent='수정 저장';cancelEditButton.hidden=false;noteTitleInput.focus();
           });
-          deleteButton.type = 'button';
-          deleteButton.textContent = '삭제';
-          deleteButton.addEventListener('click', () => { void deleteNote(note.id); });
-          actions.append(editButton, deleteButton);
-          item.append(title, content, actions);
-          return item;
+          deleteButton.type='button';deleteButton.textContent='삭제';deleteButton.addEventListener('click',()=>{void deleteNote(note.id);});
+          actions.append(editButton,deleteButton);item.append(title,content,actions);return item;
         }));
-        notesList.hidden = data.length === 0;
-        notesStatus.textContent = data.length ? '' : '저장된 메모가 없습니다.';
-        notesStatus.hidden = data.length > 0;
-      } catch (error) {
-        if (requestId !== notesRequestId) return;
-        notesList.replaceChildren();
-        notesList.hidden = true;
-        notesStatus.textContent = error.message;
-        notesStatus.hidden = false;
-      }
+        notesList.hidden=data.length===0;notesStatus.textContent=data.length?'':'저장된 메모가 없습니다.';notesStatus.hidden=data.length>0;
+      }catch(error){if(requestId!==notesRequestId)return;notesList.replaceChildren();notesList.hidden=true;notesStatus.textContent=error.message;notesStatus.hidden=false;}
     }
-
-    async function deleteNote(id) {
-      const accessToken = currentSession?.access_token;
-      if (!accessToken) return;
-      try {
-        await sendNoteRequest(`/api/training-notes/${encodeURIComponent(id)}`, 'DELETE', accessToken);
-        resetNoteForm();
-        await loadNotes(accessToken);
-      } catch (error) {
-        notesStatus.textContent = `메모 삭제 실패: ${error.message}`;
-        notesStatus.hidden = false;
-      }
-    }
-
-    noteForm.addEventListener('submit', async event => {
-      event.preventDefault();
-      const accessToken = currentSession?.access_token;
-      if (!accessToken) {
-        notesStatus.textContent = '로그인이 필요하거나 세션이 만료되었습니다.';
-        notesStatus.hidden = false;
-        return;
-      }
-      const id = noteIdInput.value;
-      const method = id ? 'PUT' : 'POST';
-      const url = id ? `/api/training-notes/${encodeURIComponent(id)}` : '/api/training-notes';
-      saveNoteButton.disabled = true;
-      try {
-        await sendNoteRequest(url, method, accessToken, {
-          ...(id ? { id } : {}),
-          title: noteTitleInput.value,
-          body: noteBodyInput.value,
-        });
-        resetNoteForm();
-        await loadNotes(accessToken);
-      } catch (error) {
-        notesStatus.textContent = `메모 저장 실패: ${error.message}`;
-        notesStatus.hidden = false;
-      } finally {
-        saveNoteButton.disabled = false;
-      }
+    async function deleteNote(id){if(!currentUser)return;try{await sendNoteRequest(`/api/training-notes/${encodeURIComponent(id)}`,'DELETE');resetNoteForm();await loadNotes();}catch(error){notesStatus.textContent=`메모 삭제 실패: ${error.message}`;notesStatus.hidden=false;}}
+    noteForm.addEventListener('submit',async event=>{
+      event.preventDefault();if(!currentUser){notesStatus.textContent='로그인이 필요하거나 세션이 만료되었습니다.';notesStatus.hidden=false;return;}
+      const id=noteIdInput.value,method=id?'PUT':'POST',url=id?`/api/training-notes/${encodeURIComponent(id)}`:'/api/training-notes';
+      saveNoteButton.disabled=true;
+      try{await sendNoteRequest(url,method,{title:noteTitleInput.value,body:noteBodyInput.value});resetNoteForm();await loadNotes();}
+      catch(error){notesStatus.textContent=`메모 저장 실패: ${error.message}`;notesStatus.hidden=false;}
+      finally{saveNoteButton.disabled=false;}
     });
-
-    cancelEditButton.addEventListener('click', resetNoteForm);
-
-    function updateNotesForSession(session) {
-      const accessToken = session?.access_token;
-      if (typeof accessToken !== 'string' || !accessToken) {
-        activeAccessToken = null;
-        clearNotes('로그인하면 학습 자료를 확인할 수 있습니다.');
-        return;
-      }
-      noteEditor.hidden = false;
-      if (accessToken === activeAccessToken) return;
-      activeAccessToken = accessToken;
-      void loadNotes(accessToken);
+    cancelEditButton.addEventListener('click',resetNoteForm);
+    function updateNotesForUser(user){
+      if(!user?.id){activeUserId=null;clearNotes('로그인하면 학습 자료를 확인할 수 있습니다.');return;}
+      noteEditor.hidden=false;if(user.id===activeUserId)return;activeUserId=user.id;void loadNotes();
     }
-
-    function renderAuthState(session) {
-      currentSession = session;
-      const isSignedIn = Boolean(session?.user);
-      loginForm.hidden = isSignedIn;
-      signedIn.hidden = !isSignedIn;
-      accountStatus.textContent = isSignedIn
-        ? `로그인됨: ${session.user.email ?? '이메일 계정'}`
-        : '';
-      if (!isSignedIn) loginForm.reset();
-      updateNotesForSession(session);
+    function renderAuthState(user){
+      currentUser=user??null;const signed=Boolean(currentUser?.id);loginForm.hidden=signed;signedIn.hidden=!signed;
+      accountStatus.textContent=signed?`로그인됨: ${currentUser.email??'이메일 계정'}`:'';if(!signed)loginForm.reset();updateNotesForUser(currentUser);
     }
-
-    loginForm.addEventListener('submit', async event => {
-      event.preventDefault();
-      const formData = new FormData(loginForm);
-      loginButton.disabled = true;
-      showAuthMessage('로그인 중입니다.');
-      try {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: formData.get('email'),
-          password: formData.get('password'),
-        });
-        if (error) showAuthMessage(`로그인 실패: ${error.message}`, true);
-        else showAuthMessage('로그인되었습니다.');
-      } catch (error) {
-        showAuthMessage(`로그인 실패: ${error.message}`, true);
-      } finally {
-        loginButton.disabled = false;
-      }
+    loginForm.addEventListener('submit',async event=>{
+      event.preventDefault();const formData=new FormData(loginForm);loginButton.disabled=true;showAuthMessage('로그인 중입니다.');
+      try{
+        const response=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({email:formData.get('email'),password:formData.get('password')})});
+        const result=await response.json();if(!response.ok)throw new Error(result.error??`HTTP ${response.status}`);
+        showAuthMessage('로그인되었습니다.');renderAuthState(result.user);
+      }catch(error){showAuthMessage(`로그인 실패: ${error.message}`,true);}finally{loginButton.disabled=false;}
     });
-
-    logoutButton.addEventListener('click', async () => {
-      logoutButton.disabled = true;
-      showAuthMessage('로그아웃 중입니다.');
-      try {
-        const { error } = await supabase.auth.signOut();
-        if (error) showAuthMessage(`로그아웃 실패: ${error.message}`, true);
-        else showAuthMessage('로그아웃되었습니다.');
-      } catch (error) {
-        showAuthMessage(`로그아웃 실패: ${error.message}`, true);
-      } finally {
-        logoutButton.disabled = false;
-      }
+    logoutButton.addEventListener('click',async()=>{
+      logoutButton.disabled=true;showAuthMessage('로그아웃 중입니다.');
+      try{const response=await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});if(!response.ok)throw new Error(`HTTP ${response.status}`);
+        renderAuthState(null);showAuthMessage('로그아웃되었습니다.');
+      }catch(error){showAuthMessage(`로그아웃 실패: ${error.message}`,true);}finally{logoutButton.disabled=false;}
     });
-
-    supabase.auth.onAuthStateChange((_event, session) => {
-      renderAuthState(session);
-    });
-    loginButton.disabled = false;
-    try {
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) showAuthMessage(`로그인 상태를 확인하지 못했습니다: ${sessionError.message}`, true);
-      renderAuthState(session ?? currentSession);
-    } catch (error) {
-      showAuthMessage(`로그인 상태를 확인하지 못했습니다: ${error.message}`, true);
-    }
+    loginButton.disabled=false;
+    try{
+      const response=await fetch('/api/auth/session',{credentials:'same-origin',cache:'no-store'});
+      if(response.status===401)renderAuthState(null);
+      else if(!response.ok)throw new Error(`HTTP ${response.status}`);
+      else{const result=await response.json();renderAuthState(result.user);}
+    }catch(error){showAuthMessage(`로그인 상태를 확인하지 못했습니다: ${error.message}`,true);renderAuthState(null);}
   </script>
 </body>
 </html>

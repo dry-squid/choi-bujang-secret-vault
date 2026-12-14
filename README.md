@@ -8,7 +8,7 @@
 2. 방어전 1단계 카드의 **Deploy** 버튼을 누릅니다. Vercel에 GitHub로 로그인하고, 새 저장소가 **본인 계정의 Public 저장소**인지 확인한 뒤 Deploy를 누릅니다.
 3. 배포가 끝나면 화면에 나온 `https://…vercel.app` 주소를 방어전 1단계 카드에 붙여넣고 제출합니다. 저장소 주소나 설정 파일은 적지 않습니다.
 
-`/` 자료실은 Supabase 이메일·비밀번호 로그인·로그아웃과 사용자별 메모 작성·조회·수정·삭제 화면을 제공합니다. 브라우저는 로그인 세션의 접근 토큰만 `/api/training-notes`로 보내며, 서버가 변경하지 않은 `src/verify-login.mjs`로 토큰을 확인합니다. 첫 인증 조회에서 허용된 네 개의 가상 시작 메모를 사용자 소유 복사본으로 초기화하며, 삭제한 메모는 다시 나타나지 않습니다. 메모 소유자는 검증된 토큰의 사용자 ID로만 정하고, 모든 조회·수정·삭제 쿼리를 그 소유자 ID로 제한합니다. 비로그인·잘못된 토큰은 메모 없이 거부하며, 브라우저가 보낸 `userId`, `role`, `owner_id`는 신뢰하지 않습니다. 목록·단건 조회와 수정 응답은 `{id,title,body}`, POST 응답은 `{id}`이며 PUT 본문은 `{title,body}`입니다. 다른 사용자 메모는 단건 조회·수정·삭제에서 404로 응답하고, owner_id를 포함한 추가·수정 요청은 거부합니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
+`/` 자료실은 Supabase 이메일·비밀번호 로그인·로그아웃과 사용자별 메모 작성·조회·수정·삭제 화면을 제공합니다. 브라우저에는 Supabase SDK, 공개 키, access token, refresh token이 없습니다. 로그인·세션 확인·갱신·로그아웃은 /api/auth/* 서버 함수가 처리하고, 토큰은 AES-256-GCM으로 암호화한 HttpOnly; Secure; SameSite=Lax 쿠키에 저장됩니다. JavaScript는 쿠키를 읽을 수 없으며 메모 API가 쿠키의 토큰을 src/verify-login.mjs로 검증합니다. 첫 인증 조회에서 허용된 네 개의 가상 시작 메모를 사용자 소유 복사본으로 초기화하며, 삭제한 메모는 다시 나타나지 않습니다. 메모 소유자는 검증된 토큰의 사용자 ID로만 정하고, 모든 조회·수정·삭제 쿼리를 그 소유자 ID로 제한합니다. 비로그인·잘못된 토큰은 메모 없이 거부하며, 브라우저가 보낸 `userId`, `role`, `owner_id`는 신뢰하지 않습니다. 목록·단건 조회와 수정 응답은 `{id,title,body}`, POST 응답은 `{id}`이며 PUT 본문은 `{title,body}`입니다. 다른 사용자 메모는 단건 조회·수정·삭제에서 404로 응답하고, owner_id를 포함한 추가·수정 요청은 거부합니다. `/data.json`에는 정적 JSON 파일이 남아 있더라도 빈 `notes` 목록만 포함합니다. 1단계 접수와 심판 판정은 포털에서 확인합니다.
 
 ## 시작 틀의 자동 처리
 
@@ -16,7 +16,12 @@
 
 `aleph.config.json`의 `repoUrl`은 이 저장소 주소이며 `publicAppUrl`은 실제 Vercel 주소를 확인한 뒤 설정합니다. 빌드는 2·3·4·5단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다. `allowedRoutes`는 `{ "method": "...", "path": "..." }` 객체 배열로 자료 API의 실제 메서드와 경로를 기록합니다. Vercel의 `/api/training-notes/:id` rewrite는 동일한 함수에 메모 ID를 전달합니다.
 
-`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 씁니다. 서버 함수는 먼저 `src/verify-login.mjs`로 학생의 Supabase 접근 토큰을 검증한 뒤, 서버 전용 키 클라이언트로 DB에 접근합니다. 이 클라이언트는 RLS를 우회하므로 사용자 소유 메모의 모든 읽기·수정·삭제는 검증된 사용자 ID를 `owner_id` 조건으로 제한하고, 추가·시작 메모 복사에는 검증된 ID를 서버가 직접 넣습니다. 브라우저 JWT는 DB 요청 Authorization 헤더로 전달하지 않습니다. 같은 서버 비밀 키는 로그인 토큰 검증에도 사용합니다. 발급자 URL, JWKS URL, audience 같은 공개 식별 정보는 `aleph.config.json`의 `identityProvider`에 기록합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 두 환경변수를 설정하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다.
+`api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 씁니다. 서버 함수는 먼저 `src/verify-login.mjs`로 학생의 Supabase 접근 토큰을 검증한 뒤, 서버 전용 키 클라이언트로 DB에 접근합니다. 이 클라이언트는 RLS를 우회하므로 사용자 소유 메모의 모든 읽기·수정·삭제는 검증된 사용자 ID를 `owner_id` 조건으로 제한하고, 추가·시작 메모 복사에는 검증된 ID를 서버가 직접 넣습니다. 브라우저 JWT는 DB 요청 Authorization 헤더로 전달하지 않습니다. 같은 서버 비밀 키는 로그인 토큰 검증에도 사용합니다. 발급자 URL, JWKS URL, audience 같은 공개 식별 정보는 `aleph.config.json`의 `identityProvider`에 기록합니다. Vercel 프로젝트의 **Settings → Environment Variables**에서 SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, AUTH_COOKIE_SECRET 네 환경변수를 설정하세요. SUPABASE_PUBLISHABLE_KEY는 서버 함수에서만 사용합니다. AUTH_COOKIE_SECRET은 32바이트 난수의 Base64 값이어야 합니다. PowerShell에서 $bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$AUTH_COOKIE_SECRET = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+$AUTH_COOKIE_SECRET로 생성한 뒤 Vercel 서버 환경변수에 직접 입력하세요. 값은 공식 설정 화면에 직접 입력하고 코드·브라우저 파일·로그·Git에 넣지 마세요. 실제 배포 주소와 환경변수가 준비되기 전에는 배포 성공이나 API 연결을 확인한 것으로 볼 수 없습니다.
 
 기존 `20261207120700_move_training_notes.sql`과 `20261207150000_grant_training_notes_service_role.sql`을 적용한 뒤, CRUD 사용 전에 `20261207210000_secure_training_notes_crud.sql`을 Supabase **SQL Editor**에서 실행합니다. 이 3단계 migration은 기존 가상 행에 공개 UUID를 채우고, 제목 중복을 소유자별로 제한하며, RLS를 유지한 채 `service_role`에만 테이블 CRUD와 identity sequence 사용 권한을 줍니다. 이 migration의 실행 여부는 확인되지 않았습니다.
 
@@ -65,14 +70,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS training_notes_public_id_key
   ON public.training_notes (public_id);
 ```
 
-## 5단계 저장점: 자료 요청을 서버 한곳으로 모읍니다
+## 5단계 저장점: 인증과 자료 요청을 서버 한곳으로 모읍니다
 
-브라우저에서 메모 테이블을 직접 읽거나 쓰는 호출은 없습니다. Supabase SDK는 로그인·로그아웃·세션 상태 확인에만 사용하고, 메모 CRUD는 `/api/training-notes` 서버 함수에 요청합니다. 로그인(Auth) 흐름과 브라우저의 공개 Auth 키는 이 단계에서 유지합니다.
+브라우저에는 Supabase SDK, 공개 키, access token, refresh token이 없습니다. 로그인·세션 복구·토큰 갱신·로그아웃은 /api/auth/login, /api/auth/session, /api/auth/refresh, /api/auth/logout 서버 함수가 처리합니다. 세션 토큰은 AES-256-GCM으로 암호화한 HttpOnly; Secure; SameSite=Lax 쿠키에 저장되며 JavaScript에서 읽을 수 없습니다. 로그인·로그아웃·갱신 및 쿠키 기반 메모 변경 요청은 요청 Origin과 Host가 일치하는 HTTPS same-origin 요청만 허용합니다.
 
-서버 함수는 Supabase 로그인 토큰을 먼저 검증하고 검증된 사용자 ID를 소유자로 사용합니다. 학습 DB의 `training_notes`에서 PUBLIC·anon·authenticated의 직접 권한을 회수한 뒤에도 CRUD가 작동하도록, 서버 전용 `SUPABASE_SECRET_KEY`로 DB 클라이언트를 만들며 학생 JWT를 DB 요청의 Authorization 헤더로 전달하지 않습니다. 따라서 서버 클라이언트는 RLS를 우회할 수 있으므로 목록·단건 조회·수정·삭제는 반드시 검증된 `owner_id` 조건을 붙이고, 추가·시작 메모 복사에는 서버가 결정한 `owner_id`만 넣습니다. 브라우저가 보낸 소유자 값은 계속 거부합니다.
+Vercel 서버 환경변수는 SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_PUBLISHABLE_KEY, AUTH_COOKIE_SECRET입니다. SUPABASE_PUBLISHABLE_KEY는 Auth 서버 요청에만 사용하며 브라우저에 노출하지 않습니다. AUTH_COOKIE_SECRET은 32바이트 난수의 Base64 인코딩 값이어야 합니다. PowerShell 생성 명령:
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$AUTH_COOKIE_SECRET = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+$AUTH_COOKIE_SECRET
+```
+생성된 값은 Vercel Settings → Environment Variables에 직접 입력하고 채팅·Git·코드에 붙여넣지 마세요. 환경변수를 추가하거나 변경한 뒤에는 Production과 Preview 배포를 다시 생성해야 합니다.
 
-`aleph.config.json`의 `step`은 5이고 `originalApiUrl`은 쿼리 문자열 없는 원본 Supabase REST 테이블 주소입니다. `allowedRoutes`에는 GET·POST·PUT·DELETE의 실제 서버 함수 경로가 있습니다. `vercel.json`은 모든 경로 응답에 `X-Content-Type-Options: nosniff`를 적용합니다. 이 헤더와 허용 경로는 기존 설정을 유지합니다.
+메모 API는 HttpOnly 쿠키에서 토큰을 읽고 src/verify-login.mjs로 검증한 뒤, 검증된 사용자 ID만 owner_id로 사용합니다. 서버 전용 SUPABASE_SECRET_KEY DB 클라이언트는 RLS를 우회하므로 목록·단건 조회·수정·삭제는 반드시 검증된 owner_id 조건을 적용합니다. 브라우저가 보낸 소유자 값은 신뢰하지 않습니다. 기존 Bearer 토큰 호출은 API 호환성을 위해 남겨 두었지만 현재 자료실 브라우저는 쿠키 인증만 사용합니다.
 
+aleph.config.json의 allowedRoutes에는 메모 CRUD와 네 인증 경로를 기록했습니다. originalApiUrl은 쿼리 문자열 없는 원본 Supabase REST 테이블 주소로 유지합니다. vercel.json의 X-Content-Type-Options: nosniff도 유지합니다.
 ### 학습 DB에서 검토 후 실행할 권한 회수 SQL
 
 아래 SQL은 `public.training_notes` 테이블만 변경합니다. `service_role` 권한과 RLS 정책, 다른 테이블·시퀀스는 변경하지 않습니다. 저장소에는 실행용 파일 `supabase/migrations/20261214090000_revoke_training_notes_client_access.sql`로도 들어 있습니다. 운영/학습 DB에는 자동 실행하지 않았습니다.

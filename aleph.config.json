@@ -10,11 +10,42 @@
     "audience": "authenticated"
   },
   "allowedRoutes": [
-    { "method": "GET", "path": "/api/training-notes" },
-    { "method": "POST", "path": "/api/training-notes" },
-    { "method": "GET", "path": "/api/training-notes/:id" },
-    { "method": "PUT", "path": "/api/training-notes/:id" },
-    { "method": "DELETE", "path": "/api/training-notes/:id" }
+    {
+      "method": "GET",
+      "path": "/api/training-notes"
+    },
+    {
+      "method": "POST",
+      "path": "/api/training-notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/training-notes/:id"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/training-notes/:id"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/training-notes/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout"
+    }
   ],
   "originalApiUrl": "https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes",
   "restoreRoute": null

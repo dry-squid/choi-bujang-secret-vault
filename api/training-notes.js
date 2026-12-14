@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createLoginVerifier } from '../src/verify-login.mjs';
 import config from '../aleph.config.json' with { type: 'json' };
+import { authRequest, clearSessionCookie, makeSession, openSession, readCookie, requireSameOrigin, setSessionCookie } from '../src/auth-session.mjs';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const MAX_TITLE_LENGTH = 200;
@@ -117,7 +118,26 @@ export function createTrainingNotesHandler({
       return response.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
     }
 
-    const authorization = request.headers?.authorization;
+    let cookieSession = openSession(readCookie(request), env);
+    if (cookieSession && cookieSession.expires_at <= Math.floor(Date.now() / 1000) + 60) {
+      try {
+        const refreshed = await authRequest('token?grant_type=refresh_token',
+          { refresh_token: cookieSession.refresh_token }, env);
+        if (!refreshed.response.ok) {
+          clearSessionCookie(response);
+          return response.status(401).json({ error: 'SESSION_EXPIRED' });
+        }
+        cookieSession = makeSession(refreshed.data);
+        setSessionCookie(response, cookieSession, env);
+      } catch {
+        return response.status(503).json({ error: 'AUTH_PROVIDER_UNAVAILABLE' });
+      }
+    }
+    if (cookieSession && ['POST', 'PUT', 'DELETE'].includes(method) && !requireSameOrigin(request)) {
+      return response.status(403).json({ error: 'ORIGIN_NOT_ALLOWED' });
+    }
+    const authorization = request.headers?.authorization
+      ?? (cookieSession?.access_token ? `Bearer ${cookieSession.access_token}` : null);
     if (typeof authorization !== 'string' || !authorization) {
       return response.status(401).json({ error: 'AUTHENTICATION_REQUIRED' });
     }

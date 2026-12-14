@@ -10,7 +10,8 @@
     "decider:test": "node scripts/decider-test.mjs",
     "detect:test": "node scripts/detect-test.mjs",
     "fixture:7": "node scripts/fixture-7.mjs",
-    "xdr:run": "node scripts/xdr-run.mjs"
+    "xdr:run": "node scripts/xdr-run.mjs",
+    "test:auth": "node --test test/auth-session.test.mjs test/supabase-auth-ui.test.mjs test/training-notes-auth.test.mjs"
   },
   "engines": {
     "node": ">=22"
