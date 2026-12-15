@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createTrainingNotesHandler } from '../api/training-notes.js';
@@ -9,11 +9,13 @@ const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.
 const USER_A = '16fd2706-8baf-433b-82eb-8c7fada847da';
 const USER_B = 'b6f1d8a1-2e5c-4a40-8bcb-49d499168d1d';
 const OTHER_NOTE_ID = 'e826c514-78d8-4932-b989-1b7aa91a7a78';
+const DEVICE_TOKEN = 'test-device-token-0123456789-abcdefghijklmnopqrstuvwxyz';
 
-function createMemoryClient(rows, calls, markers, clientRole) {
+function createMemoryClient(rows, calls, markers, clientRole, devices) {
   return {
     from(table) {
-      const tableRows = table === 'training_note_bootstrap' ? markers : rows;
+      const tableRows = table === 'training_note_bootstrap' ? markers
+        : table === 'device_registrations' ? devices : rows;
       const state = { table, operation: 'select', filters: [], payload: null, columns: null };
       const execute = single => {
         calls.push({
@@ -181,6 +183,12 @@ function makeHandler({ userId = USER_A, rows = [] } = {}) {
   const verifiedTokens = [];
   const databaseCalls = [];
   const markers = [];
+  const devices = [{
+    id: 'bcd4a73f-2e12-48b7-9d30-9d2fd15f7b5b',
+    user_id: userId,
+    token_hash: createHash('sha256').update(DEVICE_TOKEN, 'utf8').digest('hex'),
+    status: 'approved',
+  }];
   const clientContexts = [];
   const token = makeToken(config.identityProvider.issuer);
   const handler = createTrainingNotesHandler({
@@ -197,22 +205,41 @@ function makeHandler({ userId = USER_A, rows = [] } = {}) {
         hasAuthorizationOverride: authorization !== undefined,
         usesServerSecretKey: key === 'test-only-placeholder',
       });
-      return createMemoryClient(rows, databaseCalls, markers, clientRole);
+      return createMemoryClient(rows, databaseCalls, markers, clientRole, devices);
     },
   });
-  return { handler, token, rows, markers, verifiedTokens, databaseCalls, clientContexts };
+  return { handler, token, rows, markers, devices, verifiedTokens, databaseCalls, clientContexts };
 }
 
-async function call(handler, token, { method = 'GET', id, query = {}, body } = {}) {
+async function call(handler, token, {
+  method = 'GET', id, query = {}, body, deviceToken = DEVICE_TOKEN,
+} = {}) {
   const recorded = createResponseRecorder();
   await handler({
     method,
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(deviceToken ? { cookie: `bb_device=${deviceToken}` } : {}),
+    },
     query: { ...query, ...(id ? { id } : {}) },
     body,
   }, recorded.response);
   return recorded;
 }
+
+test('missing or pending device registration is denied before notes access', async () => {
+  const setup = makeHandler();
+  const missingCookie = await call(setup.handler, setup.token, { deviceToken: null });
+  assert.equal(missingCookie.response.statusCode, 403);
+  assert.deepEqual(missingCookie.response.body, { error: 'DEVICE_NOT_REGISTERED' });
+  assert.equal(setup.databaseCalls.some(entry => entry.table === 'training_notes'), false);
+
+  setup.devices[0].status = 'pending';
+  const pending = await call(setup.handler, setup.token);
+  assert.equal(pending.response.statusCode, 403);
+  assert.deepEqual(pending.response.body, { error: 'DEVICE_NOT_APPROVED' });
+  assert.equal(setup.databaseCalls.some(entry => entry.table === 'training_notes'), false);
+});
 
 test('missing authorization is rejected before verifier or database access', async () => {
   const setup = makeHandler();
@@ -513,5 +540,8 @@ test('client cannot choose a non-UUID public ID or inject owner fields on creati
   assert.equal(invalidId.response.statusCode, 400);
   assert.equal(forgedOwner.response.statusCode, 400);
   assert.equal(setup.rows.length, 0);
-  assert.equal(setup.databaseCalls.length, 0);
+  assert.equal(
+  setup.databaseCalls.some((entry) => entry.table === 'training_notes'),
+  false
+);
 });
