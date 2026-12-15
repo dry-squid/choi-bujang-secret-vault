@@ -126,7 +126,7 @@ test('기존 sequence migration은 authenticated에 identity sequence USAGE만 �
   );
 });
 
-test('6단계 migration은 bootstrap 테이블을 만들고 service_role에만 SELECT·INSERT를 부여한다', async () => {
+test('bootstrap migration은 초기화 테이블을 만들고 service_role에만 SELECT·INSERT를 부여한다', async () => {
   const migration = await readFile(
     new URL('../supabase/migrations/20261208230000_training_note_bootstrap.sql', import.meta.url),
     'utf8',
@@ -173,9 +173,9 @@ test('후속 migration은 public_id를 보완하고 유일성을 보장한다', 
   );
 });
 
-test('5단계 설정은 실제 CRUD 경로와 쿼리 없는 원본 HTTPS 주소를 제출한다', async () => {
+test('6단계 설정은 기존 identity·원본 API와 메모 및 인증 경로를 유지한다', async () => {
   const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
-  assert.equal(config.step, 5);
+  assert.equal(config.step, 6);
   assert.equal(config.originalApiUrl, 'https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes');
   assert.deepEqual(config.allowedRoutes, [
     { method: 'GET', path: '/api/training-notes' },
@@ -183,6 +183,10 @@ test('5단계 설정은 실제 CRUD 경로와 쿼리 없는 원본 HTTPS 주소�
     { method: 'GET', path: '/api/training-notes/:id' },
     { method: 'PUT', path: '/api/training-notes/:id' },
     { method: 'DELETE', path: '/api/training-notes/:id' },
+    { method: 'POST', path: '/api/auth/login' },
+    { method: 'GET', path: '/api/auth/session' },
+    { method: 'POST', path: '/api/auth/refresh' },
+    { method: 'POST', path: '/api/auth/logout' },
   ]);
 });
 

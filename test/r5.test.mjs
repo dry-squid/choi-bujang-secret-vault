@@ -31,9 +31,10 @@ test('build identity uses Vercel Git and deployment metadata', () => {
   assert.throws(() => deploymentIdentity({ ...env, VERCEL_GIT_COMMIT_SHA: 'short' }, config));
 });
 
-test('build identity accepts steps four and five and rejects unsupported steps', () => {
-  assert.equal(deploymentIdentity(env, { ...config, step: 4 }).step, 4);
-  assert.equal(deploymentIdentity(env, { ...config, step: 5 }).step, 5);
+test('build identity accepts steps four through six and rejects unsupported steps', () => {
+  for (const step of [4, 5, 6]) {
+    assert.equal(deploymentIdentity(env, { ...config, step }).step, step);
+  }
   assert.throws(() => deploymentIdentity(env, { ...config, step: 1 }));
 });
 
@@ -56,4 +57,18 @@ test('fifth-stage attack check keeps the anonymous local API denial check', asyn
   assert.equal(result.attackId, 'anonymous_training_notes_read');
   assert.equal(result.expected, '로컬 비로그인 API가 메모 없이 HTTP 401로 거부');
   assert.equal(result.observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+});
+
+test('sixth-stage attack check reports decider fixtures and preserves anonymous API check', async () => {
+  const results = await runAttackChecks({ ...config, step: 6 });
+  assert.deepEqual(results.map(result => result.attackId), [
+    'registered_device_normal_request',
+    'unregistered_device_virtual_request',
+    'missing_device_registration_request',
+    'anonymous_training_notes_read',
+  ]);
+  assert.equal(results[0].observed, 'decider pass allow/approved');
+  assert.equal(results[1].observed, 'decider pass deny/device_not_registered');
+  assert.equal(results[2].observed, 'decider pass deny/device_not_registered');
+  assert.equal(results[3].observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
 });

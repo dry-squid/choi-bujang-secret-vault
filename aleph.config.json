@@ -1,5 +1,5 @@
 {
-  "step": 5,
+  "step": 6,
   "repoUrl": "https://github.com/dry-squid/choi-bujang-secret-vault",
   "publicAppUrl": "https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app",
   "sampleMarker": "SAMPLE_NOTE_1",
@@ -10,42 +10,15 @@
     "audience": "authenticated"
   },
   "allowedRoutes": [
-    {
-      "method": "GET",
-      "path": "/api/training-notes"
-    },
-    {
-      "method": "POST",
-      "path": "/api/training-notes"
-    },
-    {
-      "method": "GET",
-      "path": "/api/training-notes/:id"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/training-notes/:id"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/training-notes/:id"
-    },
-    {
-      "method": "POST",
-      "path": "/api/auth/login"
-    },
-    {
-      "method": "GET",
-      "path": "/api/auth/session"
-    },
-    {
-      "method": "POST",
-      "path": "/api/auth/refresh"
-    },
-    {
-      "method": "POST",
-      "path": "/api/auth/logout"
-    }
+    { "method": "GET", "path": "/api/training-notes" },
+    { "method": "POST", "path": "/api/training-notes" },
+    { "method": "GET", "path": "/api/training-notes/:id" },
+    { "method": "PUT", "path": "/api/training-notes/:id" },
+    { "method": "DELETE", "path": "/api/training-notes/:id" },
+    { "method": "POST", "path": "/api/auth/login" },
+    { "method": "GET", "path": "/api/auth/session" },
+    { "method": "POST", "path": "/api/auth/refresh" },
+    { "method": "POST", "path": "/api/auth/logout" }
   ],
   "originalApiUrl": "https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes",
   "restoreRoute": null
