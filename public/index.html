@@ -118,9 +118,28 @@
       finally{saveNoteButton.disabled=false;}
     });
     cancelEditButton.addEventListener('click',resetNoteForm);
+    async function activateDevice(userId){
+      try{
+        const response=await fetch('/api/device/register',{method:'POST',credentials:'same-origin',cache:'no-store'});
+        const result=await response.json();
+        if(!response.ok)throw new Error(result.error??`HTTP ${response.status}`);
+        if(activeUserId!==userId)return;
+        if(result.status!=='approved'){
+          clearNotes(result.status==='revoked'
+            ? '이 기기는 승인이 취소되었습니다. 새 브라우저 등록이 필요합니다.'
+            : '이 기기는 관리자 승인 대기 중입니다. 승인 후 새로고침해 주세요.');
+          return;
+        }
+        noteEditor.hidden=false;
+        await loadNotes();
+      }catch(error){
+        if(activeUserId!==userId)return;
+        clearNotes(`기기 등록 상태를 확인하지 못했습니다: ${error.message}`);
+      }
+    }
     function updateNotesForUser(user){
       if(!user?.id){activeUserId=null;clearNotes('로그인하면 학습 자료를 확인할 수 있습니다.');return;}
-      noteEditor.hidden=false;if(user.id===activeUserId)return;activeUserId=user.id;void loadNotes();
+      noteEditor.hidden=false;if(user.id===activeUserId)return;activeUserId=user.id;void activateDevice(user.id);
     }
     function renderAuthState(user){
       currentUser=user??null;const signed=Boolean(currentUser?.id);loginForm.hidden=signed;signedIn.hidden=!signed;

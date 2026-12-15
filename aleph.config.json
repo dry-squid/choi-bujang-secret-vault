@@ -18,7 +18,8 @@
     { "method": "POST", "path": "/api/auth/login" },
     { "method": "GET", "path": "/api/auth/session" },
     { "method": "POST", "path": "/api/auth/refresh" },
-    { "method": "POST", "path": "/api/auth/logout" }
+    { "method": "POST", "path": "/api/auth/logout" },
+    { "method": "POST", "path": "/api/device/register" }
   ],
   "originalApiUrl": "https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes",
   "restoreRoute": null

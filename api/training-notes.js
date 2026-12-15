@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { hashDeviceToken, readDeviceToken } from '../src/device-registration.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { createLoginVerifier } from '../src/verify-login.mjs';
 import config from '../aleph.config.json' with { type: 'json' };
@@ -185,6 +186,26 @@ export function createTrainingNotesHandler({
     }
 
     try {
+      const deviceToken = readDeviceToken(request);
+      if (!deviceToken) {
+        return response.status(403).json({ error: 'DEVICE_NOT_REGISTERED' });
+      }
+      const deviceResult = await supabase.from('device_registrations')
+        .select('id,status')
+        .eq('user_id', identity.userId)
+        .eq('token_hash', hashDeviceToken(deviceToken))
+        .maybeSingle();
+      if (deviceResult.error) {
+        return response.status(502).json({ error: 'DEVICE_STATUS_UNAVAILABLE' });
+      }
+      if (!deviceResult.data || deviceResult.data.status !== 'approved') {
+        return response.status(403).json({
+          error: deviceResult.data?.status === 'revoked'
+            ? 'DEVICE_REVOKED'
+            : 'DEVICE_NOT_APPROVED',
+        });
+      }
+
       if (method === 'GET' && !id) {
         const { data, error } = await getOwnedNotes(supabase, identity.userId);
         if (error || !Array.isArray(data)) {
