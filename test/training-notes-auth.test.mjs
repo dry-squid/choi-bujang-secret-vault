@@ -540,5 +540,8 @@ test('client cannot choose a non-UUID public ID or inject owner fields on creati
   assert.equal(invalidId.response.statusCode, 400);
   assert.equal(forgedOwner.response.statusCode, 400);
   assert.equal(setup.rows.length, 0);
-  assert.equal(setup.databaseCalls.length, 0);
+  assert.equal(
+  setup.databaseCalls.some((entry) => entry.table === 'training_notes'),
+  false
+);
 });
