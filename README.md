@@ -247,6 +247,50 @@ npm.cmd run bundle
 
 사용자가 공유한 저장·번들 결과는 커밋 `de6c0165ceac` (`6단계 저장점`) 이후 작업 트리가 깨끗한 상태에서 `npm.cmd run bundle`을 실행해 `artifacts/submission.json`을 생성한 것입니다. 출력 요약은 단계 6, 변경 파일 8개, 규칙 1개, 직접 점검 4개입니다. 번들은 해당 커밋을 기준으로 생성됐으며, 이 README 갱신은 그 커밋과 번들 이후의 변경이므로 아직 해당 커밋/번들에 포함되지 않았습니다. README까지 저장점과 제출 묶음에 반영하려면 변경분을 검토해 별도 커밋한 뒤 번들을 다시 생성하세요. 번들 스크립트는 미커밋 변경이 있으면 중단합니다.
 
+## 관리자 승인 기기 등록
+
+6단계에서는 로그인 성공만으로 자료실을 열지 않습니다. 브라우저는 서버가 발급한 무작위 토큰을 `bb_device` HttpOnly·Secure 쿠키로 보관하고, 서버는 토큰 원문이 아닌 SHA-256 해시만 `public.device_registrations`에 저장합니다. 신규 기기는 `pending`으로 등록되며, 관리자가 Supabase SQL Editor에서 승인해야 자료실 API가 허용됩니다. 브라우저가 전송하는 `deviceRegistered` 값은 사용하지 않습니다.
+
+저장소의 `supabase/migrations/20261215090000_device_registrations.sql` 전체를 Supabase Dashboard → SQL Editor에서 실행하세요. 이 migration은 `device_registrations` 테이블을 만들고 RLS를 켠 뒤 브라우저 역할의 권한을 모두 회수합니다. 서버 전용 `service_role`에만 SELECT·INSERT·UPDATE 권한을 줍니다. migration은 저장소에 추가했을 뿐, 운영 Supabase에는 자동 실행하지 않았습니다.
+
+승인 대기 기기 조회:
+
+```sql
+SELECT
+  d.id,
+  u.email,
+  d.device_label,
+  d.status,
+  d.created_at
+FROM public.device_registrations AS d
+JOIN auth.users AS u ON u.id = d.user_id
+WHERE d.status = 'pending'
+ORDER BY d.created_at ASC;
+```
+
+승인할 기기의 UUID를 확인한 뒤 해당 UUID만 바꿔 실행합니다.
+
+```sql
+UPDATE public.device_registrations
+SET status = 'approved',
+    approved_at = now(),
+    revoked_at = NULL
+WHERE id = '<승인할 device id>'
+  AND status = 'pending';
+```
+
+승인 취소:
+
+```sql
+UPDATE public.device_registrations
+SET status = 'revoked',
+    revoked_at = now()
+WHERE id = '<승인 취소할 device id>'
+  AND status = 'approved';
+```
+
+승인 후 사용자는 자료실 페이지를 새로고침하면 됩니다. 승인 취소된 브라우저는 다음 등록 요청에서 새 토큰과 새 pending 등록을 받으므로 다시 승인해야 합니다. `device_label`은 User-Agent 참고 문자열일 뿐 신뢰할 수 있는 기기 증거가 아닙니다. 기기 구분의 실제 기준은 서버 발급 쿠키 토큰입니다. 쿠키가 복제되면 복제 환경에서도 접근할 수 있으며, 하드웨어 기반 증명은 구현하지 않았습니다.
+
 ## 다음 단계의 코딩 도구에 전달할 규칙
 
 [AGENTS.md](AGENTS.md)를 먼저 읽히고 한 번에 한 제작 단위만 요청하세요. 7단계 이후 변경은 해당 단계 원고와 계약에 맞춰 추가합니다. 비밀번호·토큰·서버 전용 키·실제 학생 기록을 코드, Git, 제출 묶음에 넣지 않습니다.

@@ -71,7 +71,7 @@ export function createDeviceRegistrationHandler({
 
     try {
       let token = readDeviceToken(request);
-      const createdToken = !token;
+      let createdToken = !token;
       if (!token) token = randomBytes(32).toString('base64url');
       const tokenHash = hashDeviceToken(token);
 
@@ -84,13 +84,28 @@ export function createDeviceRegistrationHandler({
         return response.status(502).json({ error: 'DEVICE_REGISTRATION_UNAVAILABLE' });
       }
 
-      if (!data) {
+      if (data?.status === 'revoked') {
+        token = randomBytes(32).toString('base64url');
+        createdToken = true;
+        const replacementHash = hashDeviceToken(token);
+        const inserted = await supabase.from('device_registrations')
+          .insert({
+            user_id: identity.userId,
+            token_hash: replacementHash,
+            status: 'pending',
+            device_label: String(request.headers?.['user-agent'] ?? 'Web browser').slice(0, 160),
+          })
+          .select('id,status,created_at')
+          .single();
+        data = inserted.data;
+        error = inserted.error;
+      } else if (!data) {
         const inserted = await supabase.from('device_registrations')
           .insert({
             user_id: identity.userId,
             token_hash: tokenHash,
             status: 'pending',
-            device_label: 'Web browser',
+            device_label: String(request.headers?.['user-agent'] ?? 'Web browser').slice(0, 160),
           })
           .select('id,status,created_at')
           .single();
