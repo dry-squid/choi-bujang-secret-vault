@@ -211,17 +211,35 @@ function makeHandler({ userId = USER_A, rows = [] } = {}) {
   return { handler, token, rows, markers, devices, verifiedTokens, databaseCalls, clientContexts };
 }
 
-async function call(handler, token, { method = 'GET', id, query = {}, body } = {}) {
+async function call(handler, token, {
+  method = 'GET', id, query = {}, body, deviceToken = DEVICE_TOKEN,
+} = {}) {
   const recorded = createResponseRecorder();
   await handler({
     method,
-    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}),
-      cookie: `bb_device=${DEVICE_TOKEN}` },
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(deviceToken ? { cookie: `bb_device=${deviceToken}` } : {}),
+    },
     query: { ...query, ...(id ? { id } : {}) },
     body,
   }, recorded.response);
   return recorded;
 }
+
+test('missing or pending device registration is denied before notes access', async () => {
+  const setup = makeHandler();
+  const missingCookie = await call(setup.handler, setup.token, { deviceToken: null });
+  assert.equal(missingCookie.response.statusCode, 403);
+  assert.deepEqual(missingCookie.response.body, { error: 'DEVICE_NOT_REGISTERED' });
+  assert.equal(setup.databaseCalls.some(entry => entry.table === 'training_notes'), false);
+
+  setup.devices[0].status = 'pending';
+  const pending = await call(setup.handler, setup.token);
+  assert.equal(pending.response.statusCode, 403);
+  assert.deepEqual(pending.response.body, { error: 'DEVICE_NOT_APPROVED' });
+  assert.equal(setup.databaseCalls.some(entry => entry.table === 'training_notes'), false);
+});
 
 test('missing authorization is rejected before verifier or database access', async () => {
   const setup = makeHandler();
