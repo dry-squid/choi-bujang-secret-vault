@@ -173,9 +173,10 @@ test('후속 migration은 public_id를 보완하고 유일성을 보장한다', 
   );
 });
 
-test('6단계 설정은 기존 identity·원본 API와 메모 및 인증 경로를 유지한다', async () => {
+test('seventh-stage config retains existing identity, API, and route settings', async () => {
   const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
-  assert.equal(config.step, 6);
+  assert.equal(config.step, 7);
+  assert.equal(config.identityProvider.issuer, 'https://ameazrqagbqeahbxeaou.supabase.co/auth/v1');
   assert.equal(config.originalApiUrl, 'https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes');
   assert.deepEqual(config.allowedRoutes, [
     { method: 'GET', path: '/api/training-notes' },
@@ -187,6 +188,7 @@ test('6단계 설정은 기존 identity·원본 API와 메모 및 인증 경로�
     { method: 'GET', path: '/api/auth/session' },
     { method: 'POST', path: '/api/auth/refresh' },
     { method: 'POST', path: '/api/auth/logout' },
+    { method: 'POST', path: '/api/device/register' },
   ]);
 });
 
