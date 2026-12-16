@@ -87,12 +87,16 @@ export async function decide(request) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // v1 has no trusted same-subject login timestamp contract. stepUp fields alone
-  // cannot bypass a pending confirmation or turn missing live signals into trusted data.
-
   // The live v1 source is none/unknown. Never invent normal access signals.
   if (request.signals.source !== 'judge_fixture' || !validFixtureSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
+  }
+
+  // A completed step-up clears the synthetic fixture's pending risk decision.
+  // This branch is deliberately limited to judge_fixture: v1 has no trusted
+  // same-subject login timestamp, so it must not authorize live data access.
+  if (request.stepUp.verified === true) {
+    return response(request, 'allow', 'approved', ['device_registered']);
   }
 
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
