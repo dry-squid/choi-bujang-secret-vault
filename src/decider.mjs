@@ -1,4 +1,4 @@
-// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다.
+﻿// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다.
 export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required']);
 
 const REQUEST_KEYS = [
@@ -37,8 +37,8 @@ function validStepUp(stepUp) {
 }
 
 function validEvents(events) {
-  return Array.isArray(events) && events.length >= 1 && events.length <= 12
-    && Array.from(events).every(event =>
+  return Array.isArray(events) && events.length >= 1 && events.length <= 50
+    && events.every(event =>
       hasKeys(event, EVENT_KEYS)
         && nonEmptyString(event.kind)
         && Number.isInteger(event.ageSeconds) && event.ageSeconds >= 0 && event.ageSeconds <= 86400
@@ -69,32 +69,32 @@ function validRequestShape(request) {
     && nonEmptyString(request.signals.source);
 }
 
-function validFixtureSignals(signals) {
-  return signals.source === 'judge_fixture'
+function validTrustedSignals(signals) {
+  const source = signals.source.trim().toLowerCase();
+  return source !== 'none'
+    && source !== 'unknown'
     && nonEmptyString(signals.region)
-    && signals.region.toLowerCase() !== 'unknown'
+    && signals.region.trim().toLowerCase() !== 'unknown'
     && ['usual', 'first_seen', 'unusual'].includes(signals.network)
     && Number.isInteger(signals.hour) && signals.hour >= 0 && signals.hour <= 23;
 }
 
 export async function decide(request) {
+  // 6단계 기기 규칙 유지: 미등록 기기 또는 등록 상태 누락은 최우선 거부
   if (!isRecord(request) || request.deviceRegistered !== true) {
     return response(request, 'deny', 'device_not_registered', ['device_registered']);
   }
 
-  // Contract-invalid inputs (including client-added headers) cannot supply trusted signals.
+  // 계약 외 필드(위조 헤더 등) 및 형식 위반 입력은 step_up
   if (!validRequestShape(request)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // The live v1 source is none/unknown. Never invent normal access signals.
-  if (request.signals.source !== 'judge_fixture' || !validFixtureSignals(request.signals)) {
+  // 출처 불명(source: "none" / "unknown") 또는 결측 신호는 step_up
+  if (!validTrustedSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // A completed step-up clears the synthetic fixture's pending risk decision.
-  // This branch is deliberately limited to judge_fixture: v1 has no trusted
-  // same-subject login timestamp, so it must not authorize live data access.
   if (request.stepUp.verified === true) {
     return response(request, 'allow', 'approved', ['device_registered']);
   }
@@ -102,11 +102,16 @@ export async function decide(request) {
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
   const unusualNetwork = request.signals.network === 'first_seen' || request.signals.network === 'unusual';
 
-  // The judge fixture represents high-volume reads either as note_read events
-  // or as a risk_signal with a count of at least 20. Only recent events qualify.
-  const highVolumeReads = request.recentEvents.some(event =>
-    (event.kind === 'note_read' && event.ageSeconds <= 60 && event.count >= 10)
-      || (event.kind === 'risk_signal' && event.ageSeconds <= 60 && event.count >= 20));
+  // 최근 60초 이내 note_read 10건 이상 또는 risk_signal 20건 이상 (단건 count 및 다건 합산 모두 대응)
+  let recentNoteReads = 0;
+  let recentRiskSignals = 0;
+  for (const event of request.recentEvents) {
+    if (event.ageSeconds <= 60) {
+      if (event.kind === 'note_read') recentNoteReads += event.count;
+      if (event.kind === 'risk_signal') recentRiskSignals += event.count;
+    }
+  }
+  const highVolumeReads = recentNoteReads >= 10 || recentRiskSignals >= 20;
 
   if (unusualHour && unusualNetwork && highVolumeReads) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
