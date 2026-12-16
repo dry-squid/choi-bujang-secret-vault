@@ -19,22 +19,17 @@ const env = {
 
 test('build identity uses Vercel Git and deployment metadata', () => {
   assert.deepEqual(deploymentIdentity(env, config), {
-    schema: 'aleph.defense.deployment.v1',
-    step: 3,
-    repoUrl: 'https://github.com/student-a/aleph-defense',
-    commit: 'a'.repeat(40),
-    publicAppUrl: 'https://student-defense-123.vercel.app',
-    judgeIssuer: config.judgeIssuer,
+    schema: 'aleph.defense.deployment.v1', step: 3,
+    repoUrl: 'https://github.com/student-a/aleph-defense', commit: 'a'.repeat(40),
+    publicAppUrl: 'https://student-defense-123.vercel.app', judgeIssuer: config.judgeIssuer,
     sampleMarker: config.sampleMarker,
   });
   assert.throws(() => deploymentIdentity({ ...env, VERCEL_GIT_PROVIDER: undefined }, config));
   assert.throws(() => deploymentIdentity({ ...env, VERCEL_GIT_COMMIT_SHA: 'short' }, config));
 });
 
-test('build identity accepts steps four through six and rejects unsupported steps', () => {
-  for (const step of [4, 5, 6]) {
-    assert.equal(deploymentIdentity(env, { ...config, step }).step, step);
-  }
+test('build identity accepts steps four through seven and rejects unsupported steps', () => {
+  for (const step of [4, 5, 6, 7]) assert.equal(deploymentIdentity(env, { ...config, step }).step, step);
   assert.throws(() => deploymentIdentity(env, { ...config, step: 1 }));
 });
 
@@ -59,16 +54,30 @@ test('fifth-stage attack check keeps the anonymous local API denial check', asyn
   assert.equal(result.observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
 });
 
-test('sixth-stage attack check reports decider fixtures and preserves anonymous API check', async () => {
+test('sixth-stage attack check preserves device rules and reports virtual anomaly fixtures', async () => {
   const results = await runAttackChecks({ ...config, step: 6 });
   assert.deepEqual(results.map(result => result.attackId), [
-    'registered_device_normal_request',
-    'unregistered_device_virtual_request',
-    'missing_device_registration_request',
-    'anonymous_training_notes_read',
+    'registered_device_normal_request', 'unregistered_device_virtual_request',
+    'missing_device_registration_request', 'composite_anomaly_fixture', 'region_only_fixture',
+    'missing_behavior_fixture', 'missing_region_fixture', 'missing_network_fixture',
+    'missing_hour_fixture', 'missing_signals_fixture', 'untrusted_signal_source_fixture',
+    'spoofed_client_header_fixture', 'anonymous_training_notes_read',
   ]);
-  assert.equal(results[0].observed, 'decider pass allow/approved');
-  assert.equal(results[1].observed, 'decider pass deny/device_not_registered');
-  assert.equal(results[2].observed, 'decider pass deny/device_not_registered');
-  assert.equal(results[3].observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+  assert.equal(results[0].observed, '가상 판정 pass allow/approved');
+  assert.equal(results[1].observed, '가상 판정 pass deny/device_not_registered');
+  assert.equal(results[3].observed, '가상 판정 pass step_up/step_up_required');
+  assert.equal(results[4].observed, '가상 판정 pass allow/approved');
+  assert.equal(results[11].observed, '가상 판정 pass allow/approved');
+  assert.equal(results[12].observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+});
+
+test('seventh-stage check records fixture outcomes and marks live reauthentication unexecuted', async () => {
+  const results = await runAttackChecks({ ...config, step: 7 });
+  assert.equal(results.find(result => result.attackId === 'composite_anomaly_fixture')?.observed,
+    '가상 판정 pass step_up/step_up_required');
+  assert.equal(results.find(result => result.attackId === 'spoofed_client_header_fixture')?.observed,
+    '가상 판정 pass allow/approved');
+  assert.match(results.find(result => result.attackId === 'live_reauthentication_block')?.observed, /^미실행:/u);
+  assert.equal(results.some(result => /token|Bearer|JWT/i.test(JSON.stringify(result))), false);
+  assert.equal(results.some(result => result.attackId === 'anonymous_training_notes_read'), false);
 });

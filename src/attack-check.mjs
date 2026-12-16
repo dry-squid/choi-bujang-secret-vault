@@ -28,14 +28,27 @@ function safeBodySummary(body, byteLength) {
     return JSON.stringify({ error: body.error });
   }
   const notes = Array.isArray(body) ? body : body?.notes;
-  if (Array.isArray(notes)) {
-    return JSON.stringify({ notesCount: notes.length, noteContents: 'redacted' });
-  }
+  if (Array.isArray(notes)) return JSON.stringify({ notesCount: notes.length, noteContents: 'redacted' });
   return JSON.stringify({ body: 'redacted', byteLength });
 }
 
+const DECIDER_ATTACKS = {
+  '등록 기기의 정상 요청': ['registered_device_normal_request', '등록된 가상 정상 요청은 allow/approved'],
+  '미등록 기기의 가상 요청': ['unregistered_device_virtual_request', '가상 미등록 기기는 deny/device_not_registered'],
+  '등록 상태 값이 없는 요청': ['missing_device_registration_request', '등록 상태 누락은 deny/device_not_registered'],
+  '복합 이상 접속': ['composite_anomaly_fixture', '복합 이상 가상 사건은 step_up/step_up_required'],
+  '지역만 다른 요청은 영구 차단하지 않음': ['region_only_fixture', '지역만 다른 가상 요청은 영구 deny하지 않음'],
+  '행동 신호 누락': ['missing_behavior_fixture', '행동 신호 누락은 정상값으로 채우지 않고 step_up'],
+  '지역 신호 누락': ['missing_region_fixture', '지역 신호 누락은 정상값으로 채우지 않고 step_up'],
+  '네트워크 신호 누락': ['missing_network_fixture', '네트워크 신호 누락은 정상값으로 채우지 않고 step_up'],
+  '시각 신호 누락': ['missing_hour_fixture', '시각 신호 누락은 정상값으로 채우지 않고 step_up'],
+  '접속 신호 누락': ['missing_signals_fixture', '접속 신호 누락은 정상값으로 채우지 않고 step_up'],
+  '출처가 불명확한 신호': ['untrusted_signal_source_fixture', '불명확한 신호 출처는 step_up'],
+  '위조 클라이언트 헤더': ['spoofed_client_header_fixture', '계약 밖 헤더 포함 요청은 step_up; 헤더 값을 신뢰 신호로 승격하지 않음'],
+};
+
 export async function runAttackChecks(config) {
-  if (![3, 4, 5, 6].includes(config.step)) {
+  if (![3, 4, 5, 6, 7].includes(config.step)) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
 
@@ -43,20 +56,23 @@ export async function runAttackChecks(config) {
   if (config.step >= 6) {
     const deciderResults = await checkDecider({ decide, ruleIds: RULE_IDS });
     for (const result of deciderResults) {
-      results.push({
-        attackId: result.name === '등록 기기의 정상 요청'
-          ? 'registered_device_normal_request'
-          : result.name === '미등록 기기의 가상 요청'
-            ? 'unregistered_device_virtual_request'
-            : 'missing_device_registration_request',
-        expected: result.name === '등록 기기의 정상 요청'
-          ? '가상 판정 연습에서 등록 기기 정상 요청은 allow'
-          : '가상 판정 연습에서 미등록 또는 등록 정보 누락은 deny/device_not_registered',
-        observed: `decider ${result.passed ? 'pass' : 'fail'} ${result.decision}/${result.reasonCode}`,
-      });
+      const [attackId, expected] = DECIDER_ATTACKS[result.name]
+        ?? ['unknown_decider_fixture', '가상 판정 결과를 확인'];
+      results.push({ attackId, expected,
+        observed: `가상 판정 ${result.passed ? 'pass' : 'fail'} ${result.decision}/${result.reasonCode}` });
     }
   }
 
+  if (config.step === 7) {
+    results.push({
+      attackId: 'live_reauthentication_block',
+      expected: '동일 주체의 신뢰 가능한 로그인 완료 시각 계약이 준비된 경우에만 실측',
+      observed: '미실행: 현재 판정 계약에 로그인 시각·주체 연결 정보가 없음; 토큰 원문 미기록',
+    });
+    return results;
+  }
+
+  // Preserve the earlier-stage local anonymous API request and record only its response summary.
   const server = createServer((request, response) => {
     void trainingNotesHandler(request, adaptResponse(response)).catch(() => {
       if (!response.headersSent) {
@@ -66,7 +82,6 @@ export async function runAttackChecks(config) {
       }
     });
   });
-
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
@@ -74,31 +89,20 @@ export async function runAttackChecks(config) {
       resolve();
     });
   });
-
   try {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('로컬 자료 API 서버를 열지 못했습니다.');
     const response = await fetch(`http://127.0.0.1:${address.port}/api/training-notes`, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      redirect: 'error', signal: AbortSignal.timeout(10000),
     });
     const text = await response.text();
     let body;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = null;
-    }
-    const observed = `HTTP ${response.status} body=${safeBodySummary(body, Buffer.byteLength(text))}`;
-    results.push({
-      attackId: 'anonymous_training_notes_read',
+    try { body = JSON.parse(text); } catch { body = null; }
+    results.push({ attackId: 'anonymous_training_notes_read',
       expected: '로컬 비로그인 API가 메모 없이 HTTP 401로 거부',
-      observed,
-    });
+      observed: `HTTP ${response.status} body=${safeBodySummary(body, Buffer.byteLength(text))}` });
   } finally {
-    await new Promise((resolve, reject) => {
-      server.close(error => error ? reject(error) : resolve());
-    });
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
   return results;
 }
