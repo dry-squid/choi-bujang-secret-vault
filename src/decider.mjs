@@ -87,11 +87,8 @@ export async function decide(request) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // A contract-valid completed re-confirmation resolves the pending step-up.
-  // validStepUp() has already constrained authAgeSeconds to 0..900.
-  if (request.stepUp.verified) {
-    return response(request, 'allow', 'approved', ['device_registered']);
-  }
+  // v1 has no trusted same-subject login timestamp contract. stepUp fields alone
+  // cannot bypass a pending confirmation or turn missing live signals into trusted data.
 
   // The live v1 source is none/unknown. Never invent normal access signals.
   if (request.signals.source !== 'judge_fixture' || !validFixtureSignals(request.signals)) {
