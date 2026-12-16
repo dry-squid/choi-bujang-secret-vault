@@ -83,19 +83,37 @@ export async function decide(request) {
   }
 
   // Contract-invalid inputs (including client-added headers) cannot supply trusted signals.
+  if (!validRequestShape(request)) {
+    return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
+  }
+
+  // A contract-valid completed re-confirmation resolves the pending step-up.
+  // validStepUp() has already constrained authAgeSeconds to 0..900.
+  if (request.stepUp.verified) {
+    return response(request, 'allow', 'approved', ['device_registered']);
+  }
+
   // The live v1 source is none/unknown. Never invent normal access signals.
-  if (!validRequestShape(request) || request.signals.source !== 'judge_fixture'
-      || !validFixtureSignals(request.signals)) {
+  if (request.signals.source !== 'judge_fixture' || !validFixtureSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
   const firstSeenNetwork = request.signals.network === 'first_seen';
+
+  // Keep the existing note-read fixture threshold; risk_signal is meaningful only
+  // as a high-volume signal (20+) when combined with unusual time and first-seen network.
   const highVolumeReads = request.recentEvents.some(event =>
     event.kind === 'note_read' && event.ageSeconds <= 60 && event.count >= 10);
-  const hasUnknownBehavior = request.recentEvents.some(event => event.kind !== 'note_read');
+  const highVolumeRiskSignal = request.recentEvents.some(event =>
+    event.kind === 'risk_signal' && event.ageSeconds <= 60 && event.count >= 20);
 
-  if (hasUnknownBehavior || (unusualHour && firstSeenNetwork && highVolumeReads)) {
+  // risk_signal alone is not an unknown-behavior trigger. Other unknown event kinds remain cautious.
+  const hasUnknownBehavior = request.recentEvents.some(event =>
+    event.kind !== 'note_read' && event.kind !== 'risk_signal');
+
+  if (hasUnknownBehavior
+      || (unusualHour && firstSeenNetwork && (highVolumeReads || highVolumeRiskSignal))) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
