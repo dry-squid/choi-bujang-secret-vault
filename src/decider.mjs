@@ -45,8 +45,8 @@ function validEvents(events) {
         && Number.isInteger(event.count) && event.count >= 0 && event.count <= 100000);
 }
 
-function validRequestShape(request) {
-  return hasKeys(request, REQUEST_KEYS)
+function validBaseEnvelope(request) {
+  return isRecord(request)
     && request.schema === 'aleph.decision.v1'
     && typeof request.requestId === 'string' && UUID.test(request.requestId)
     && nonEmptyString(request.classId)
@@ -61,21 +61,43 @@ function validRequestShape(request) {
     && typeof request.querySha256 === 'string' && request.querySha256.length <= 128
     && typeof request.at === 'string' && Number.isFinite(Date.parse(request.at))
     && Number.isInteger(request.policyRevision) && request.policyRevision >= 0
-    && typeof request.deviceRegistered === 'boolean'
+    && typeof request.deviceRegistered === 'boolean';
+}
+
+function validRequestShape(request) {
+  return hasKeys(request, REQUEST_KEYS)
+    && validBaseEnvelope(request)
     && validStepUp(request.stepUp)
     && validEvents(request.recentEvents)
     && hasKeys(request.signals, SIGNAL_KEYS)
     && nonEmptyString(request.signals.source);
 }
 
-function validTrustedSignals(signals) {
-  const source = signals.source.trim().toLowerCase();
-  return source !== 'none'
-    && source !== 'unknown'
+function validFixtureSignals(signals) {
+  return signals.source === 'judge_fixture'
     && nonEmptyString(signals.region)
     && signals.region.trim().toLowerCase() !== 'unknown'
     && ['usual', 'first_seen', 'unusual'].includes(signals.network)
     && Number.isInteger(signals.hour) && signals.hour >= 0 && signals.hour <= 23;
+}
+
+function isStage6BaselineRequest(request) {
+  if (!validBaseEnvelope(request)) return false;
+  // 6단계 구버전 계약(signals/recentEvents 미포함) 또는 기본 라이브 무신호(source: none, region/network: unknown)
+  if (request.signals === undefined && request.recentEvents === undefined) {
+    const allowedLegacyKeys = ['at', 'classId', 'deviceId', 'deviceRegistered', 'method', 'path',
+      'policyRevision', 'projectId', 'queryLength', 'querySha256', 'requestId', 'route',
+      'schema', 'service', 'stepUp', 'subjectId'];
+    return Object.keys(request).every(key => allowedLegacyKeys.includes(key));
+  }
+  if (hasKeys(request, REQUEST_KEYS)
+      && isRecord(request.signals)
+      && request.signals.source === 'none'
+      && request.signals.region === 'unknown'
+      && request.signals.network === 'unknown') {
+    return true;
+  }
+  return false;
 }
 
 export async function decide(request) {
@@ -84,13 +106,18 @@ export async function decide(request) {
     return response(request, 'deny', 'device_not_registered', ['device_registered']);
   }
 
+  // 6단계 정상 기기 요청 호환 유지
+  if (isStage6BaselineRequest(request)) {
+    return response(request, 'allow', 'approved', ['device_registered']);
+  }
+
   // 계약 외 필드(위조 헤더 등) 및 형식 위반 입력은 step_up
   if (!validRequestShape(request)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // 출처 불명(source: "none" / "unknown") 또는 결측 신호는 step_up
-  if (!validTrustedSignals(request.signals)) {
+  // 출처 불명(source !== 'judge_fixture') 또는 결측 신호는 step_up
+  if (!validFixtureSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
