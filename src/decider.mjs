@@ -9,7 +9,7 @@ const REQUEST_KEYS = [
 const SIGNAL_KEYS = 'hour,network,region,source';
 const STEP_UP_KEYS = 'authAgeSeconds,verified';
 const EVENT_KEYS = 'ageSeconds,count,kind';
-const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu;
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iu;
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const hasKeys = (value, keys) => isRecord(value) && Object.keys(value).sort().join(',') === keys;
@@ -84,7 +84,7 @@ function validSignals(signals) {
 
 function isStage6BaselineRequest(request) {
   if (!validBaseEnvelope(request)) return false;
-  if (request.signals === undefined && request.recentEvents === undefined) {
+  if (request.signals == null && request.recentEvents == null) {
     const allowedLegacyKeys = ['at', 'classId', 'deviceId', 'deviceRegistered', 'method', 'path',
       'policyRevision', 'projectId', 'queryLength', 'querySha256', 'requestId', 'route',
       'schema', 'service', 'stepUp', 'subjectId'];
