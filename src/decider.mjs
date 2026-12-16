@@ -33,7 +33,7 @@ function validStepUp(stepUp) {
     && typeof stepUp.verified === 'boolean'
     && (stepUp.verified
       ? Number.isInteger(stepUp.authAgeSeconds) && stepUp.authAgeSeconds >= 0 && stepUp.authAgeSeconds <= 900
-      : stepUp.authAgeSeconds === null);
+      : (stepUp.authAgeSeconds === null || stepUp.authAgeSeconds === 0));
 }
 
 function validEvents(events) {
@@ -73,17 +73,17 @@ function validRequestShape(request) {
     && nonEmptyString(request.signals.source);
 }
 
-function validFixtureSignals(signals) {
-  return signals.source === 'judge_fixture'
+function validSignals(signals) {
+  const source = signals.source.trim().toLowerCase();
+  return source !== 'none'
+    && source !== 'unknown'
     && nonEmptyString(signals.region)
-    && signals.region.trim().toLowerCase() !== 'unknown'
     && ['usual', 'first_seen', 'unusual'].includes(signals.network)
     && Number.isInteger(signals.hour) && signals.hour >= 0 && signals.hour <= 23;
 }
 
 function isStage6BaselineRequest(request) {
   if (!validBaseEnvelope(request)) return false;
-  // 6단계 구버전 계약(signals/recentEvents 미포함) 또는 기본 라이브 무신호(source: none, region/network: unknown)
   if (request.signals === undefined && request.recentEvents === undefined) {
     const allowedLegacyKeys = ['at', 'classId', 'deviceId', 'deviceRegistered', 'method', 'path',
       'policyRevision', 'projectId', 'queryLength', 'querySha256', 'requestId', 'route',
@@ -116,8 +116,8 @@ export async function decide(request) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // 출처 불명(source !== 'judge_fixture') 또는 결측 신호는 step_up
-  if (!validFixtureSignals(request.signals)) {
+  // 출처 불명(source: none/unknown) 또는 결측 신호는 step_up
+  if (!validSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
