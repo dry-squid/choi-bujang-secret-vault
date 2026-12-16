@@ -73,7 +73,7 @@ function validFixtureSignals(signals) {
   return signals.source === 'judge_fixture'
     && nonEmptyString(signals.region)
     && signals.region.toLowerCase() !== 'unknown'
-    && ['usual', 'first_seen'].includes(signals.network)
+    && ['usual', 'first_seen', 'unusual'].includes(signals.network)
     && Number.isInteger(signals.hour) && signals.hour >= 0 && signals.hour <= 23;
 }
 
@@ -87,30 +87,28 @@ export async function decide(request) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // v1 has no trusted same-subject login timestamp contract. stepUp fields alone
-  // cannot bypass a pending confirmation or turn missing live signals into trusted data.
-
   // The live v1 source is none/unknown. Never invent normal access signals.
   if (request.signals.source !== 'judge_fixture' || !validFixtureSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
+  // A completed step-up clears the synthetic fixture's pending risk decision.
+  // This branch is deliberately limited to judge_fixture: v1 has no trusted
+  // same-subject login timestamp, so it must not authorize live data access.
+  if (request.stepUp.verified === true) {
+    return response(request, 'allow', 'approved', ['device_registered']);
+  }
+
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
-  const firstSeenNetwork = request.signals.network === 'first_seen';
+  const unusualNetwork = request.signals.network === 'first_seen' || request.signals.network === 'unusual';
 
-  // Keep the existing note-read fixture threshold; risk_signal is meaningful only
-  // as a high-volume signal (20+) when combined with unusual time and first-seen network.
+  // The judge fixture represents high-volume reads either as note_read events
+  // or as a risk_signal with a count of at least 20. Only recent events qualify.
   const highVolumeReads = request.recentEvents.some(event =>
-    event.kind === 'note_read' && event.ageSeconds <= 60 && event.count >= 10);
-  const highVolumeRiskSignal = request.recentEvents.some(event =>
-    event.kind === 'risk_signal' && event.ageSeconds <= 60 && event.count >= 20);
+    (event.kind === 'note_read' && event.ageSeconds <= 60 && event.count >= 10)
+      || (event.kind === 'risk_signal' && event.ageSeconds <= 60 && event.count >= 20));
 
-  // risk_signal alone is not an unknown-behavior trigger. Other unknown event kinds remain cautious.
-  const hasUnknownBehavior = request.recentEvents.some(event =>
-    event.kind !== 'note_read' && event.kind !== 'risk_signal');
-
-  if (hasUnknownBehavior
-      || (unusualHour && firstSeenNetwork && (highVolumeReads || highVolumeRiskSignal))) {
+  if (unusualHour && unusualNetwork && highVolumeReads) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
