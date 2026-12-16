@@ -1,4 +1,4 @@
-﻿// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다.
+﻿// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다. (v2)
 export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required']);
 
 const REQUEST_KEYS = [
@@ -119,3 +119,4 @@ export async function decide(request) {
 
   return response(request, 'allow', 'approved', ['device_registered']);
 }
+
