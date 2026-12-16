@@ -102,19 +102,11 @@ export async function decide(request) {
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
   const firstSeenNetwork = request.signals.network === 'first_seen';
 
-  // Keep the existing note-read fixture threshold; risk_signal is meaningful only
-  // as a high-volume signal (20+) when combined with unusual time and first-seen network.
+  // Only a recent burst of note reads counts as high-volume reading behavior.
   const highVolumeReads = request.recentEvents.some(event =>
     event.kind === 'note_read' && event.ageSeconds <= 60 && event.count >= 10);
-  const highVolumeRiskSignal = request.recentEvents.some(event =>
-    event.kind === 'risk_signal' && event.ageSeconds <= 60 && event.count >= 20);
 
-  // risk_signal alone is not an unknown-behavior trigger. Other unknown event kinds remain cautious.
-  const hasUnknownBehavior = request.recentEvents.some(event =>
-    event.kind !== 'note_read' && event.kind !== 'risk_signal');
-
-  if (hasUnknownBehavior
-      || (unusualHour && firstSeenNetwork && (highVolumeReads || highVolumeRiskSignal))) {
+  if (unusualHour && firstSeenNetwork && highVolumeReads) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
