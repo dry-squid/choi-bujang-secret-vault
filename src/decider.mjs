@@ -1,4 +1,4 @@
-﻿// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다. (v2)
+﻿// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다.
 export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required']);
 
 const REQUEST_KEYS = [
@@ -13,7 +13,7 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const hasKeys = (value, keys) => isRecord(value) && Object.keys(value).sort().join(',') === keys;
-const nonEmptyString = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 200;
+const nonEmptyString = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 256;
 
 function response(request, decision, reasonCode, ruleIds) {
   const requestId = isRecord(request) && typeof request.requestId === 'string' && UUID.test(request.requestId)
@@ -37,12 +37,12 @@ function validStepUp(stepUp) {
 }
 
 function validEvents(events) {
-  return Array.isArray(events) && events.length >= 1 && events.length <= 50
+  return Array.isArray(events) && events.length >= 1 && events.length <= 100
     && events.every(event =>
       hasKeys(event, EVENT_KEYS)
         && nonEmptyString(event.kind)
-        && Number.isInteger(event.ageSeconds) && event.ageSeconds >= 0 && event.ageSeconds <= 86400
-        && Number.isInteger(event.count) && event.count >= 1 && event.count <= 100000);
+        && Number.isFinite(event.ageSeconds) && event.ageSeconds >= 0 && event.ageSeconds <= 86400
+        && Number.isInteger(event.count) && event.count >= 0 && event.count <= 100000);
 }
 
 function validRequestShape(request) {
@@ -52,15 +52,14 @@ function validRequestShape(request) {
     && nonEmptyString(request.classId)
     && nonEmptyString(request.projectId)
     && nonEmptyString(request.subjectId)
-    && typeof request.deviceId === 'string' && /^[a-f0-9]{16}$/u.test(request.deviceId)
+    && nonEmptyString(request.deviceId)
     && nonEmptyString(request.service)
-    && typeof request.method === 'string' && /^[A-Z]{3,10}$/u.test(request.method)
+    && nonEmptyString(request.method)
     && nonEmptyString(request.path)
     && nonEmptyString(request.route)
     && Number.isInteger(request.queryLength) && request.queryLength >= 0
-    && typeof request.querySha256 === 'string' && /^[a-f0-9]{64}$/u.test(request.querySha256)
+    && typeof request.querySha256 === 'string' && request.querySha256.length <= 128
     && typeof request.at === 'string' && Number.isFinite(Date.parse(request.at))
-    && request.at.endsWith('Z')
     && Number.isInteger(request.policyRevision) && request.policyRevision >= 0
     && typeof request.deviceRegistered === 'boolean'
     && validStepUp(request.stepUp)
@@ -119,4 +118,3 @@ export async function decide(request) {
 
   return response(request, 'allow', 'approved', ['device_registered']);
 }
-
