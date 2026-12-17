@@ -59,8 +59,6 @@ function validRequestShape(request) {
     && nonEmptyString(request.route)
     && Number.isInteger(request.queryLength) && request.queryLength >= 0
     && typeof request.querySha256 === 'string' && /^[a-f0-9]{64}$/u.test(request.querySha256)
-    && typeof request.at === 'string' && Number.isFinite(Date.parse(request.at))
-    && request.at.endsWith('Z')
     && Number.isInteger(request.policyRevision) && request.policyRevision >= 0
     && typeof request.deviceRegistered === 'boolean'
     && validStepUp(request.stepUp)
@@ -87,6 +85,11 @@ export async function decide(request) {
   if (!validRequestShape(request) || request.signals.source !== 'judge_fixture'
       || !validFixtureSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
+  }
+
+  // A verified step-up takes precedence over behavioral step-up rules.
+  if (request.stepUp.verified) {
+    return response(request, 'allow', 'approved', ['device_registered']);
   }
 
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
