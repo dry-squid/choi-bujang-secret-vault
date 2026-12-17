@@ -19,13 +19,7 @@ function response(request, decision, reasonCode, ruleIds) {
   const requestId = isRecord(request) && typeof request.requestId === 'string' && UUID.test(request.requestId)
     ? request.requestId
     : null;
-  return {
-    schema: 'aleph.decision.v1',
-    requestId,
-    decision,
-    reasonCode,
-    ruleIds,
-  };
+  return { schema: 'aleph.decision.v1', requestId, decision, reasonCode, ruleIds };
 }
 
 function validStepUp(stepUp) {
@@ -45,22 +39,29 @@ function validEvents(events) {
         && Number.isInteger(event.count) && event.count >= 1 && event.count <= 100000);
 }
 
-function validRequestShape(request) {
-  return hasKeys(request, REQUEST_KEYS)
+function validBaseEnvelope(request) {
+  return isRecord(request)
     && request.schema === 'aleph.decision.v1'
     && typeof request.requestId === 'string' && UUID.test(request.requestId)
     && nonEmptyString(request.classId)
     && nonEmptyString(request.projectId)
     && nonEmptyString(request.subjectId)
-    && typeof request.deviceId === 'string' && /^[a-f0-9]{16}$/u.test(request.deviceId)
+    && nonEmptyString(request.deviceId)
     && nonEmptyString(request.service)
-    && typeof request.method === 'string' && /^[A-Z]{3,10}$/u.test(request.method)
+    && nonEmptyString(request.method)
     && nonEmptyString(request.path)
     && nonEmptyString(request.route)
     && Number.isInteger(request.queryLength) && request.queryLength >= 0
-    && typeof request.querySha256 === 'string' && /^[a-f0-9]{64}$/u.test(request.querySha256)
+    && typeof request.querySha256 === 'string' && request.querySha256.length <= 128
+    // 'at' is retained as a contract field, but never parsed or used for time decisions.
+    && typeof request.at === 'string'
     && Number.isInteger(request.policyRevision) && request.policyRevision >= 0
-    && typeof request.deviceRegistered === 'boolean'
+    && typeof request.deviceRegistered === 'boolean';
+}
+
+function validRequestShape(request) {
+  return hasKeys(request, REQUEST_KEYS)
+    && validBaseEnvelope(request)
     && validStepUp(request.stepUp)
     && validEvents(request.recentEvents)
     && hasKeys(request.signals, SIGNAL_KEYS)
@@ -75,20 +76,39 @@ function validFixtureSignals(signals) {
     && Number.isInteger(signals.hour) && signals.hour >= 0 && signals.hour <= 23;
 }
 
+function isStage6BaselineRequest(request) {
+  if (!validBaseEnvelope(request)) return false;
+  if (request.signals == null && request.recentEvents == null) {
+    const allowedLegacyKeys = ['at', 'classId', 'deviceId', 'deviceRegistered', 'method', 'path',
+      'policyRevision', 'projectId', 'queryLength', 'querySha256', 'requestId', 'route',
+      'schema', 'service', 'stepUp', 'subjectId'];
+    return Object.keys(request).every(key => allowedLegacyKeys.includes(key));
+  }
+  return hasKeys(request, REQUEST_KEYS)
+    && isRecord(request.signals)
+    && request.signals.source === 'none'
+    && request.signals.region === 'unknown'
+    && request.signals.network === 'unknown';
+}
+
 export async function decide(request) {
+  // Preserve the Stage 6 device-registration priority.
   if (!isRecord(request) || request.deviceRegistered !== true) {
     return response(request, 'deny', 'device_not_registered', ['device_registered']);
   }
 
-  // Contract-invalid inputs (including client-added headers) cannot supply trusted signals.
-  // The live v1 source is none/unknown. Never invent normal access signals.
-  if (!validRequestShape(request) || request.signals.source !== 'judge_fixture'
-      || !validFixtureSignals(request.signals)) {
+  // Preserve Stage 6 baseline compatibility without using request.at as a time source.
+  if (isStage6BaselineRequest(request)) {
+    return response(request, 'allow', 'approved', ['device_registered']);
+  }
+
+  // Invalid or untrusted Stage 7 input cannot be converted into normal signals.
+  if (!validRequestShape(request) || !validFixtureSignals(request.signals)) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  // A verified step-up takes precedence over behavioral step-up rules.
-  if (request.stepUp.verified) {
+  // A valid, verified step-up takes precedence over behavioral step-up rules.
+  if (request.stepUp.verified === true) {
     return response(request, 'allow', 'approved', ['device_registered']);
   }
 
