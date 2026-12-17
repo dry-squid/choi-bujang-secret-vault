@@ -115,10 +115,9 @@ export async function decide(request) {
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
   const firstSeenNetwork = request.signals.network === 'first_seen';
   const highVolumeReads = request.recentEvents.some(event =>
-    event.kind === 'note_read' && event.ageSeconds <= 60 && event.count >= 10);
-  const hasUnknownBehavior = request.recentEvents.some(event => event.kind !== 'note_read');
+    event.ageSeconds <= 60 && event.count >= 10);
 
-  if (hasUnknownBehavior || (unusualHour && firstSeenNetwork && highVolumeReads)) {
+  if (unusualHour && firstSeenNetwork && highVolumeReads) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
