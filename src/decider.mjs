@@ -1,4 +1,4 @@
-﻿// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다.
+// ALEPH SDP 엔진 계약의 이름만 소비합니다. 브라우저 헤더·역할·신원·기기 객체는 읽지 않습니다.
 export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required']);
 
 const REQUEST_KEYS = [
@@ -121,10 +121,6 @@ export async function decide(request) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
   }
 
-  if (request.stepUp.verified === true) {
-    return response(request, 'allow', 'approved', ['device_registered']);
-  }
-
   const unusualHour = request.signals.hour <= 5 || request.signals.hour >= 23;
   const unusualNetwork = request.signals.network === 'first_seen' || request.signals.network === 'unusual';
 
@@ -139,8 +135,14 @@ export async function decide(request) {
   }
   const highVolumeReads = recentNoteReads >= 10 || recentRiskSignals >= 20;
 
+  // 시각·네트워크·다량 읽기가 모두 맞는 복합 이상 접속은 재확인 여부와 관계없이 step_up
   if (unusualHour && unusualNetwork && highVolumeReads) {
     return response(request, 'step_up', 'step_up_required', ['device_registered', 'step_up_required']);
+  }
+
+  // 재확인된 정상 조합은 허용
+  if (request.stepUp.verified === true) {
+    return response(request, 'allow', 'approved', ['device_registered']);
   }
 
   return response(request, 'allow', 'approved', ['device_registered']);
