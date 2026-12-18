@@ -14,13 +14,13 @@
 
 `vercel.json`은 정적 결과물 `public`을 배포합니다. 빌드 명령 `npm run build`는 Vercel이 제공하는 GitHub 저장소 소유자·이름, 커밋 SHA, 배포 URL을 검증하고 `public/aleph.json`을 생성합니다. 이 값이 없으면 빌드가 실패하므로, 성공한 것처럼 빈 주소를 내보내지 않습니다. `aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포된 자료를 따로 대조해야 합니다.
 
-`aleph.config.json`의 `repoUrl`은 `https://github.com/dry-squid/choi-bujang-secret-vault`, `publicAppUrl`은 `https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app`으로 설정되어 있습니다. `identityProvider.issuer`는 `https://ameazrqagbqeahbxeaou.supabase.co/auth/v1`이며, 원본 API는 `https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes`입니다. 단계 값은 10입니다. `allowedRoutes`에는 메모 CRUD, 인증, 기기 등록 경로가 들어 있습니다. 실제 최신 배포와 설정 연결은 이 작업에서 확인하지 않았습니다. 빌드는 2~12단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다. Vercel의 `/api/training-notes/:id` rewrite는 동일한 함수에 메모 ID를 전달합니다.
+`aleph.config.json`의 `repoUrl`은 `https://github.com/dry-squid/choi-bujang-secret-vault`, `publicAppUrl`은 `https://choi-bujang-secret-vault-h621pemj0-dry-squid.vercel.app`으로 설정되어 있습니다. `identityProvider.issuer`는 `https://ameazrqagbqeahbxeaou.supabase.co/auth/v1`이며, 원본 API는 `https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes`입니다. 단계 값은 11입니다. `allowedRoutes`에는 메모 CRUD, 인증, 기기 등록 경로가 들어 있습니다. 실제 최신 배포와 설정 연결은 이 작업에서 확인하지 않았습니다. 빌드는 2~12단계 설정을 확인하고 `public/aleph.json`을 생성하지만, `/data.json`을 생성하거나 학습 메모를 정적 파일에 복사하지 않습니다. Vercel의 `/api/training-notes/:id` rewrite는 동일한 함수에 메모 ID를 전달합니다.
 
 `api/training-notes.js`는 서버 환경변수 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`로 `public.training_notes`를 읽고 씁니다. 서버 함수는 먼저 `src/verify-login.mjs`로 학생의 Supabase 접근 토큰을 검증한 뒤, 서버 전용 키 클라이언트로 DB에 접근합니다. 이 클라이언트는 RLS를 우회하므로 사용자 소유 메모의 모든 읽기·수정·삭제는 반드시 검증된 사용자 ID 조건으로 제한합니다. 브라우저 JWT는 DB 요청 Authorization 헤더로 전달하지 않습니다. Vercel 서버 환경변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_COOKIE_SECRET` 설정 방법과 migration·운영 확인 절차는 위의 시작 틀 문서 및 5단계 내용을 따릅니다. 실제 DB에 접속하거나 migration을 실행하지 않았습니다.
 
 ## 가상 판정기와 재실행 방법
 
-`src/decider.mjs`는 `docs/DECIDER_REQUEST.md` 계약의 18개 요청 키와 `signals`, `stepUp`, `recentEvents`의 허용 필드만 검사합니다. `role`, `identity`, `device`나 계약 밖 클라이언트 헤더는 신뢰 입력으로 취급하지 않습니다. 신호 출처가 `judge_fixture`인 로컬 가상 사건에만 시각·네트워크·행동 규칙을 적용합니다. 다른 출처, unknown, 누락·불명확한 신호는 정상값으로 보충하지 않고 `step_up`으로 보냅니다. 평소와 다른 시간·처음 보는 네트워크·최근 60초 안에 자료 10건 이상 읽기가 결합된 가상 사건은 `step_up/step_up_required`; 정상·지역만 다른 가상 사건은 `allow/approved`; 미등록 기기는 기존 규칙대로 `deny/device_not_registered`입니다. `RULE_IDS`는 `device_registered`, `step_up_required`입니다.
+`src/decider.mjs`는 `docs/DECIDER_REQUEST.md` 계약의 18개 요청 키와 `signals`, `stepUp`, `recentEvents`의 허용 필드만 검사합니다. `role`, `identity`, `device`나 계약 밖 클라이언트 헤더는 신뢰 입력으로 취급하지 않습니다. 신호 출처가 `judge_fixture`인 로컬 가상 사건에만 시각·네트워크·행동 규칙을 적용합니다. 다른 출처, unknown, 누락·불명확한 신호는 정상값으로 보충하지 않고 `step_up`으로 보냅니다. 평소와 다른 시간·처음 보는 네트워크·최근 60초 안에 자료 10건 이상 읽기가 결합된 가상 사건은 `step_up/step_up_required`; 정상·지역만 다른 가상 사건은 `allow/approved`; 미등록 기기는 기존 규칙대로 `deny/device_not_registered`입니다. `RULE_IDS`는 `device_registered`, `step_up_required`, `resource_zone_policy`입니다.
 
 새 checkout에서 `npm install` 후 실행하는 명령:
 
@@ -301,26 +301,34 @@ npm.cmd run test:security
 ## 11단계 저장점: 나만의 접속 앱을 완성합니다
 
 ### 설치형 웹앱
-- \`public/manifest.webmanifest\`에 앱 이름, 시작 경로, standalone 표시 방식, 테마 색상 및 192/512 픽셀 아이콘을 정의합니다.
-- \`public/sw.js\`는 공개 앱 셸·아이콘·오프라인 안내만 캐시합니다. \`/api/\` 요청은 Service Worker가 가로채거나 캐시하지 않습니다.
-- \`public/offline.html\`은 네트워크가 끊겼을 때 로그인·승인·보호 자료가 오프라인에서 작동하지 않는다는 안내만 보여 줍니다. 메모나 인증 데이터를 오프라인 저장소에 복사하지 않습니다.
-- 브라우저가 \`beforeinstallprompt\`를 제공하면 사용자가 직접 설치 버튼을 누를 수 있습니다. 지원하지 않는 브라우저는 자체 메뉴의 '앱 설치' 또는 '홈 화면에 추가'를 이용합니다.
-- 앱 설치나 standalone 실행 여부는 기기 승인 판단에 사용하지 않습니다.
+- `public/manifest.webmanifest`가 앱 이름, 시작 경로, standalone 표시 방식, 테마 색상 및 앱 아이콘을 정의합니다.
+- `public/sw.js`는 공개 앱 셸·아이콘·오프라인 안내만 캐시합니다. 인증·기기 등록·메모 API 응답은 캐시하지 않습니다.
+- `public/offline.html`은 오프라인에서 보호 자료를 열 수 없다는 안내만 제공합니다. 메모·인증 데이터는 오프라인 저장소에 복사하지 않습니다.
+- 설치 버튼은 브라우저가 `beforeinstallprompt`를 제공할 때만 표시됩니다. 지원하지 않는 브라우저는 브라우저 메뉴의 앱 설치 또는 홈 화면 추가를 사용합니다.
+- 설치 여부, standalone 실행 여부, User-Agent는 기기 신뢰 증거가 아닙니다.
 
-### 기기 등록 및 승인
-- 로그인 후 \`POST /api/device/register\`를 호출합니다. 서버는 로그인 토큰을 검증하고 서버 생성 난수 토큰을 HttpOnly·Secure 쿠키에 설정하며, DB에는 토큰 원문이 아닌 SHA-256 해시를 저장합니다.
-- 새 기기는 \`pending\`으로 등록됩니다. 화면은 승인 대기 상태를 표시하고 메모 목록·편집기를 모두 숨깁니다. 사용자가 '승인 상태 다시 확인'을 누르면 서버에 상태를 다시 요청합니다.
-- 승인 응답이 \`approved\`일 때만 기존 메모 화면을 엽니다. 네트워크 오류, 미등록, 승인 대기, 승인 취소 또는 승인 확인 실패 시에는 보호 자료를 표시하지 않습니다.
-- 기존 \`api/training-notes.js\`도 각 자료 요청에서 로그인 사용자와 기기 토큰 해시의 소유권 및 DB 승인 상태를 다시 확인합니다. UI 상태만으로 권한을 부여하지 않습니다.
-- 브라우저는 토큰이나 키를 \`localStorage\`, \`sessionStorage\`, IndexedDB에 저장하지 않습니다. 기기 토큰은 JavaScript에서 읽을 수 없는 보안 쿠키로만 전달됩니다. 이는 하드웨어 기반 기기 증명과 같지 않으며 쿠키 복제 위험까지 제거하지는 않습니다.
-- 판정기 \`src/decider.mjs\`의 기존 \`device_registered\` 규칙은 등록되지 않은 가상 요청을 거부합니다. 자료 API의 실계정 접근은 별도로 서버가 Supabase 기기 등록 상태를 확인합니다. 이 저장점은 판정기 전체를 새로운 장치 지문 체계로 교체하지 않습니다.
+### 서버 승인과 기존 자료실 화면
+- 로그인 후 `POST /api/device/register`가 서버에서 로그인 사용자를 검증하고 기기 토큰 해시를 조회합니다. 신규 기기는 `pending`으로 등록되며, 관리자가 승인해야 합니다.
+- 기기 토큰 원문은 `bb_device`의 HttpOnly·Secure·SameSite=Lax 쿠키로만 전달합니다. JavaScript가 읽는 웹 저장소에는 토큰이나 개인키를 저장하지 않습니다. 이 방식은 하드웨어 기반 기기 증명이 아니며 쿠키 복제 위험까지 제거하지 않습니다.
+- 화면은 승인 응답이 서버에서 확인되기 전까지 메모 목록과 편집기를 숨깁니다. 승인 버튼이나 화면 상태만으로 권한을 부여하지 않습니다.
+- 서버가 `status: "approved"`를 반환하면 기존 메모 편집 화면을 열고 `GET /api/training-notes`로 자료를 불러옵니다. 메모 목록 조회에 일시적인 오류가 발생해도 서버 승인이 이미 확인된 경우 편집 화면을 닫아 버리지 않고 오류 상태와 재시도 경로를 표시합니다. 재시도도 `POST /api/device/register`의 서버 승인 확인을 다시 통과해야 합니다.
+- 각 메모 API 요청은 다시 로그인 사용자, 기기 토큰 해시의 소유권, DB의 `approved` 상태를 확인합니다. 승인 취소·미등록·pending 기기는 자료 API에서 거부됩니다. UI 표시는 서버 검사를 대체하지 않습니다.
+- 오프라인, 승인 확인 실패, 미등록, pending, revoked 상태에서는 보호 자료를 표시하지 않습니다.
+
+### 판정기 우선순위와 7단계 보존
+- 미등록 기기는 모든 다른 조건보다 먼저 `deny/device_not_registered`로 거부합니다.
+- 등록 기기의 Stage 11 중립 기준 요청은 서버가 제공한 `signals.source: "none"`, `region/network: "unknown"`이고 행동 사건 묶음이 제공되지 않은 경우 `allow/approved`입니다. 이는 위치·네트워크를 정상이라고 추정하는 것이 아니라, 해당 요청에 행동 신호가 없음을 나타내는 중립 기준 경로입니다.
+- 7단계의 `judge_fixture` 입력은 기존처럼 엄격히 검사합니다. 복합 이상(이상 시간 + 처음 보는 네트워크 + 최근 고용량 읽기)은 `step_up`; 지역만 다른 정상 사건은 `allow`; 누락·불명확·위조 헤더 신호는 `step_up`입니다.
+- `stepUp.verified === true`인 유효한 재확인 결과는 이상 행동 규칙보다 먼저 허용합니다. 미등록 기기 거부 우선순위는 유지합니다.
+- `src/decider.mjs`는 `docs/DECIDER_REQUEST.md`의 계약 필드만 읽으며 `role`, `identity`, `device` 객체를 신뢰 입력으로 사용하지 않습니다. 응답의 모든 `ruleIds`는 `RULE_IDS`에 등록된 이름이어야 합니다.
 
 ### 확인 명령
-\`\`\`powershell
+```powershell
+npm.cmd run decider:test
+npm.cmd run test:stage7
 npm.cmd run test:stage11
 npm.cmd run test:auth
-npm.cmd run decider:test
 npm.cmd run test:security
-\`\`\`
+```
 
-이 테스트는 설치 자산, 화면의 승인 전 차단, 기존 서버 API의 pending 거부, 기기 토큰 쿠키 속성 및 판정기 회귀를 확인합니다. 실제 브라우저 설치 프롬프트 표시 여부는 브라우저·운영체제·설치 조건에 따라 달라질 수 있으므로 배포 주소에서 별도 확인합니다. 승인 대기 기기는 Supabase 관리자가 승인한 뒤 '승인 상태 다시 확인'을 눌러야 기존 자료실을 엽니다.
+`decider:test`에는 등록 기기의 Stage 11 중립 기준 요청이 `allow`, 미등록 기기가 `deny`, Stage 7 복합 이상 요청이 `step_up`인지 확인하는 가상 사례가 포함됩니다. 자동화 테스트 통과는 코드 계약의 검증이며, 실제 브라우저·운영 DB에서 승인된 기기로 자료실이 열리는지에 대한 운영 증거를 대신하지 않습니다. 실제 배포에서는 승인 전 화면 차단, 관리자 승인 후 기존 화면 표시, 메모 목록 조회를 별도로 확인합니다.
