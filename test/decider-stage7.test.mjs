@@ -29,6 +29,28 @@ test('ordinary fixture allows and the composite time-network-volume event requir
   assert.ok(composite.ruleIds.includes('step_up_required'));
 });
 
+test('Stage 11 neutral baseline allows only a valid hour and keeps registered-device gate', async () => {
+  const { normal, suspicious } = fixtureRequests();
+  const { recentEvents: _unusedEvents, ...base } = normal;
+  const neutral = { ...base, signals: { source: 'none', region: 'unknown', network: 'unknown', hour: 14 } };
+  const allowed = await decide(neutral);
+  assert.equal(allowed.decision, 'allow');
+  assert.equal(allowed.reasonCode, 'approved');
+
+  const invalidHour = { ...neutral, signals: { ...neutral.signals, hour: 24 } };
+  const rejected = await decide(invalidHour);
+  assert.equal(rejected.decision, 'step_up');
+  assert.equal(rejected.reasonCode, 'step_up_required');
+
+  const unregistered = await decide({ ...neutral, deviceRegistered: false });
+  assert.equal(unregistered.decision, 'deny');
+  assert.equal(unregistered.reasonCode, 'device_not_registered');
+
+  const composite = await decide(suspicious);
+  assert.equal(composite.decision, 'step_up');
+  assert.equal(composite.reasonCode, 'step_up_required');
+});
+
 test('region alone does not permanently deny and unregistered device keeps existing rule', async () => {
   const regionOnly = fixtureRequests().foreignOnly;
   const regionResult = await decide(regionOnly);
