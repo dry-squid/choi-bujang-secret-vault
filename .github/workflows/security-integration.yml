@@ -50,7 +50,7 @@ jobs:
       - name: Upload generated submission JSON for review
         uses: actions/upload-artifact@v4
         with:
-          name: stage10-submission-json
+          name: stage11-submission-json
           path: artifacts/submission.json
           if-no-files-found: error
           retention-days: 7
