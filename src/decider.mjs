@@ -77,8 +77,11 @@ function isStage11ApprovedDeviceBaselineRequest(request) {
     && request.signals.source === 'none'
     && request.signals.region === 'unknown'
     && request.signals.network === 'unknown'
-    && Number.isInteger(request.signals.hour)
-    && request.signals.hour >= 0 && request.signals.hour <= 23;
+    // The explicit neutral source may have no usable hour telemetry.
+    // Stage 7 judge_fixture requests still require a valid hour in validFixtureSignals().
+    && (request.signals.hour === null
+      || (Number.isInteger(request.signals.hour)
+        && request.signals.hour >= 0 && request.signals.hour <= 23));
 }
 
 function validRequestShape(request) {
