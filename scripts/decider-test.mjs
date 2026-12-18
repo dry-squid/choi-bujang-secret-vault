@@ -19,8 +19,14 @@ export async function checkDecider({ decide, ruleIds }) {
   }
   const { normal, suspicious, foreignOnly, missingBehavior, missingRegion, missingNetwork,
     missingHour, missingSignals, untrustedSource, spoofedHeader } = fixtureRequests();
+  const { recentEvents: _unusedEvents, ...approvedBaselineBase } = normal;
+  const approvedBaseline = {
+    ...approvedBaselineBase,
+    signals: { source: 'none', region: 'unknown', network: 'unknown', hour: 14 },
+  };
   const checks = [
     { name: '등록 기기의 정상 요청', request: normal, decision: 'allow', reasonCode: 'approved' },
+    { name: '등록 기기의 Stage 11 중립 신호 요청', request: approvedBaseline, decision: 'allow', reasonCode: 'approved' },
     { name: '미등록 기기의 가상 요청', request: { ...normal, requestId: randomUUID(), deviceRegistered: false }, decision: 'deny', reasonCode: 'device_not_registered' },
     { name: '등록 상태 값이 없는 요청', request: (() => { const { deviceRegistered, ...rest } = normal; return { ...rest, requestId: randomUUID() }; })(), decision: 'deny', reasonCode: 'device_not_registered' },
     { name: '복합 이상 접속', request: suspicious, decision: 'step_up', reasonCode: 'step_up_required' },
