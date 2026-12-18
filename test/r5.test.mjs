@@ -57,7 +57,8 @@ test('fifth-stage attack check keeps the anonymous local API denial check', asyn
 test('sixth-stage attack check preserves device rules and reports virtual anomaly fixtures', async () => {
   const results = await runAttackChecks({ ...config, step: 6 });
   assert.deepEqual(results.map(result => result.attackId), [
-    'registered_device_normal_request', 'unregistered_device_virtual_request',
+    'registered_device_normal_request', 'registered_device_stage11_neutral_request',
+    'unregistered_device_virtual_request',
     'missing_device_registration_request', 'composite_anomaly_fixture', 'region_only_fixture',
     'missing_behavior_fixture', 'missing_region_fixture', 'missing_network_fixture',
     'missing_hour_fixture', 'missing_signals_fixture', 'untrusted_signal_source_fixture',
