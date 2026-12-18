@@ -36,7 +36,12 @@ try {
     if (error.message?.startsWith('origin 주소가') || error.message?.startsWith('GitHub HTTPS')) throw error;
     fail('GitHub HTTPS 저장소 주소를 origin으로 등록해 주세요.');
   }
-  const changedFiles = git('diff-tree', '--root', '--no-commit-id', '--name-only', '--no-renames', '-r', commit)
+  // Bundle every file changed since the commit that advanced the configured stage.
+  // This keeps a multi-commit stage branch from reporting only its final commit.
+  const stageConfigCommit = git('log', '-1', '--format=%H', '--', 'aleph.config.json');
+  if (!stageConfigCommit) fail('aleph.config.json 단계 저장 커밋을 찾을 수 없습니다.');
+  const stageBaseline = git('rev-parse', stageConfigCommit + '^');
+  const changedFiles = git('diff', '--name-only', '--no-renames', stageBaseline + '..' + commit)
     .split(/\r?\n/u).filter(Boolean).sort();
   if (!changedFiles.length) fail('마지막 커밋에 바뀐 파일이 없습니다.');
   const config = fromCommit('aleph.config.json');
