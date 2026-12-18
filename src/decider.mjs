@@ -99,17 +99,18 @@ export async function decide(request) {
     return response(request, 'deny', 'device_not_registered', ['device_registered']);
   }
 
-  // Preserve Stage 6 baseline compatibility without using request.at as a time source.
-  if (isStage6BaselineRequest(request)) {
-    return response(request, 'allow', 'approved', ['device_registered']);
-  }
-
-  // Stage 8: enforce resource-zone boundaries after the device gate and before behavior checks.
-  if (validRequestShape(request)) {
+  // Stage 8: enforce resource-zone boundaries before legacy Stage 6 compatibility.
+  // This prevents a legacy-shaped request from bypassing route isolation.
+  if (validBaseEnvelope(request)) {
     const zone = evaluateResourceZone(request);
     if (!zone.allowed) {
       return response(request, 'deny', zone.reasonCode, ['resource_zone_policy']);
     }
+  }
+
+  // Preserve Stage 6 baseline compatibility without using request.at as a time source.
+  if (isStage6BaselineRequest(request)) {
+    return response(request, 'allow', 'approved', ['device_registered', 'resource_zone_policy']);
   }
 
   // Invalid or untrusted Stage 7 input cannot be converted into normal signals.
