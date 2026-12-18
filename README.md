@@ -17,7 +17,7 @@
 | 미등록 기기 | `deviceRegistered !== true` | `deny / device_not_registered` |
 | Stage 11 중립 정상 요청 | 등록 기기, 유효한 기본 요청, 허용된 자료 경로, 아래 3절의 중립 신호 조건 충족 | `allow / approved` |
 | Stage 7 정상 가상 요청 | 등록 기기, 유효한 전체 요청, `source: "judge_fixture"`와 모든 필수 신호가 유효하며 복합 이상이 아님 | `allow / approved` |
-| Stage 7 복합 이상 | 이상 시간 + 처음 보는 네트워크 + 최근 60초 내 읽기 10건 이상이 모두 충족 | `step_up / step_up_required` |
+| Stage 7 복합 이상 | 이상 시간 + 처음 보는 네트워크 + 최근 60초 이내(`ageSeconds <= 60`)이고 `count >= 10`인 유효 사건이 존재 | `step_up / step_up_required` |
 | Stage 7 신뢰 신호 누락·불명확·위조 | `judge_fixture`의 지역·네트워크·시각·행동 신호가 누락되거나 형식·출처가 유효하지 않음 | `step_up / step_up_required` |
 | 자원 구역 위반 | 기본 요청 형식은 유효하지만 `src/resource-zone-policy.mjs`가 경로·서비스·메서드를 허용하지 않음 | `deny`와 자원 정책 사유 코드 |
 
@@ -45,7 +45,7 @@ Stage 7의 가상 입력은 중립 신호와 다르게 엄격하게 검증합니
 - `network`은 `"usual"` 또는 `"first_seen"`이어야 합니다.
 - `hour`는 반드시 0~23 사이 정수여야 합니다. 생략·null·범위 밖 값이면 `step_up`입니다.
 - `recentEvents`는 1~12개 사건 배열이어야 하며 각 사건은 `kind`, `ageSeconds`, `count` 필드를 가져야 합니다.
-- 이상 시간(`hour <= 5` 또는 `hour >= 23`) + `network: "first_seen"` + 최근 60초 이내 `count >= 10` 읽기가 동시에 참일 때만 복합 이상으로 `step_up`을 반환합니다.
+- 이상 시간(`hour <= 5` 또는 `hour >= 23`) + `network: "first_seen"` + 최근 사건 중 `ageSeconds <= 60`이고 `count >= 10`인 사건이 존재할 때 복합 이상으로 `step_up`을 반환합니다. `kind`는 필수 비어 있지 않은 문자열이지만, 이 고용량 판정은 특정 `kind` 이름에 의존하지 않습니다.
 - 세 조건이 모두 참이 아닌 유효한 정상 fixture 요청은 `allow`입니다. 지역만 다른 정상 사건도 단독으로 영구 차단하지 않습니다.
 - 유효한 fixture 요청에서 `stepUp.verified === true`이면 행동 기반 추가 확인 대신 `allow`합니다. 단, 미등록 기기 거부와 자원 구역 검사가 먼저 적용됩니다.
 
