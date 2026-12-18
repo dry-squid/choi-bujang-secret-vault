@@ -63,12 +63,18 @@ test('sixth-stage attack check preserves device rules and reports virtual anomal
     'missing_hour_fixture', 'missing_signals_fixture', 'untrusted_signal_source_fixture',
     'spoofed_client_header_fixture', 'anonymous_training_notes_read',
   ]);
-  assert.equal(results[0].observed, '가상 판정 pass allow/approved');
-  assert.equal(results[1].observed, '가상 판정 pass deny/device_not_registered');
-  assert.equal(results[3].observed, '가상 판정 pass step_up/step_up_required');
-  assert.equal(results[4].observed, '가상 판정 pass allow/approved');
-  assert.equal(results[11].observed, '가상 판정 pass allow/approved');
-  assert.equal(results[12].observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+  assert.equal(results.find(result => result.attackId === 'registered_device_normal_request')?.observed,
+    '가상 판정 pass allow/approved');
+  assert.equal(results.find(result => result.attackId === 'unregistered_device_virtual_request')?.observed,
+    '가상 판정 pass deny/device_not_registered');
+  assert.equal(results.find(result => result.attackId === 'composite_anomaly_fixture')?.observed,
+    '가상 판정 pass step_up/step_up_required');
+  assert.equal(results.find(result => result.attackId === 'region_only_fixture')?.observed,
+    '가상 판정 pass allow/approved');
+  assert.equal(results.find(result => result.attackId === 'spoofed_client_header_fixture')?.observed,
+    '가상 판정 pass step_up/step_up_required');
+  assert.equal(results.find(result => result.attackId === 'anonymous_training_notes_read')?.observed,
+    'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
 });
 
 test('seventh-stage check records fixture outcomes and marks live reauthentication unexecuted', async () => {
@@ -76,7 +82,7 @@ test('seventh-stage check records fixture outcomes and marks live reauthenticati
   assert.equal(results.find(result => result.attackId === 'composite_anomaly_fixture')?.observed,
     '가상 판정 pass step_up/step_up_required');
   assert.equal(results.find(result => result.attackId === 'spoofed_client_header_fixture')?.observed,
-    '가상 판정 pass allow/approved');
+    '가상 판정 pass step_up/step_up_required');
   assert.match(results.find(result => result.attackId === 'live_reauthentication_block')?.observed, /^미실행:/u);
   assert.equal(results.some(result => /token|Bearer|JWT/i.test(JSON.stringify(result))), false);
   assert.equal(results.some(result => result.attackId === 'anonymous_training_notes_read'), false);
