@@ -70,18 +70,18 @@ function isStage11ApprovedDeviceBaselineRequest(request) {
     || (hasKeys(request, REQUEST_KEYS)
       && (request.recentEvents == null
         || (Array.isArray(request.recentEvents) && request.recentEvents.length === 0)));
+  const neutralSignals = hasKeys(request.signals, 'network,region,source')
+    || (hasKeys(request.signals, SIGNAL_KEYS)
+      && (request.signals.hour === null
+        || (Number.isInteger(request.signals.hour)
+          && request.signals.hour >= 0 && request.signals.hour <= 23)));
   return hasBaselineKeys
     && validBaseEnvelope(request)
     && validStepUp(request.stepUp)
-    && hasKeys(request.signals, SIGNAL_KEYS)
+    && neutralSignals
     && request.signals.source === 'none'
     && request.signals.region === 'unknown'
-    && request.signals.network === 'unknown'
-    // The explicit neutral source may have no usable hour telemetry.
-    // Stage 7 judge_fixture requests still require a valid hour in validFixtureSignals().
-    && (request.signals.hour === null
-      || (Number.isInteger(request.signals.hour)
-        && request.signals.hour >= 0 && request.signals.hour <= 23));
+    && request.signals.network === 'unknown';
 }
 
 function validRequestShape(request) {
