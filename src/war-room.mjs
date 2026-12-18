@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { decide, RULE_IDS } from './decider.mjs';
 import { detect } from './detect.mjs';
+import { evaluateResourceZone } from './resource-zone-policy.mjs';
 
 const ROOT = new URL('..', import.meta.url);
 const uuid = () => randomUUID();
@@ -50,9 +51,12 @@ export async function buildWarRoomReport({ rootDir = new URL(ROOT).pathname } = 
   rows.push(row('07', '복합 이상 접속 추가 확인', stepUp ? 'pass' : 'fail',
     '정상=' + normal.decision + ', 복합 이상=' + anomaly.decision));
 
-  const zoneReady = RULE_IDS.includes('resource_zone_policy');
-  rows.push(row('08', '자료 구역별 권한 분리', zoneReady ? 'pass' : 'not_implemented',
-    '현재 저장소의 판정기 규칙 목록에 자료 구역 정책이 포함되어 있는지 확인합니다.'));
+  const zoneBase = { service: 'notices', method: 'GET', path: '/notices', route: 'GET /notices', queryLength: 0 };
+  const zoneRead = evaluateResourceZone(zoneBase);
+  const zoneWrite = evaluateResourceZone({ ...zoneBase, method: 'POST', route: 'POST /notices' });
+  const zoneReady = RULE_IDS.includes('resource_zone_policy') && zoneRead.allowed && !zoneWrite.allowed;
+  rows.push(row('08', '자료 구역별 권한 분리', zoneReady ? 'pass' : 'fail',
+    '공지 읽기=' + zoneRead.allowed + ', 공지 쓰기=' + zoneWrite.allowed));
 
   let detectionStatus = 'fail';
   let detectionDetail = '조회 폭주 탐지기가 예상 임계치를 충족하지 못했습니다.';

@@ -16,7 +16,8 @@
     "recovery:check": "node scripts/recovery-tool.mjs",
     "warroom:report": "node scripts/war-room-report.mjs",
     "test:xdr": "node --test test/xdr-run.test.mjs",
-    "test:recovery": "node --test test/recovery.test.mjs test/war-room.test.mjs"
+    "test:recovery": "node --test test/recovery.test.mjs test/war-room.test.mjs",
+    "test:security": "node --test test/decider-stage7.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs test/war-room.test.mjs test/xdr-run.test.mjs"
   },
   "engines": {
     "node": ">=22"
