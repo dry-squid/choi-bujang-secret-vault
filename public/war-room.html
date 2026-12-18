@@ -29,6 +29,8 @@ function safe(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;
 async function load(){
  button.disabled=true;status.textContent='인증 및 점검 결과를 불러오는 중입니다.';summary.replaceChildren();
  try{
+  const sessionResponse=await fetch('/api/auth/session',{credentials:'same-origin',cache:'no-store'});
+  if(!sessionResponse.ok)throw new Error('로그인이 필요합니다. 메인 화면에서 로그인한 뒤 다시 접속하십시오.');
   const response=await fetch('/api/war-room',{credentials:'same-origin',cache:'no-store'});
   if(response.status===401)throw new Error('로그인이 필요합니다. 메인 화면에서 로그인한 뒤 다시 접속하십시오.');
   if(!response.ok)throw new Error('서버 점검 실패: HTTP '+response.status);
