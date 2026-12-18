@@ -112,6 +112,27 @@ export function createDeviceRegistrationHandler({
         data = inserted.data;
         error = inserted.error;
       }
+      // A browser can retain a device cookie after switching accounts. Since
+      // token_hash is globally unique, that token may belong to another user:
+      // the scoped lookup returns no row, while the insert returns 23505.
+      // Rotate the browser token once rather than failing device registration.
+      if (error?.code === '23505') {
+        token = randomBytes(32).toString('base64url');
+        createdToken = true;
+        const replacementHash = hashDeviceToken(token);
+        const retried = await supabase.from('device_registrations')
+          .insert({
+            user_id: identity.userId,
+            token_hash: replacementHash,
+            status: 'pending',
+            device_label: String(request.headers?.['user-agent'] ?? 'Web browser').slice(0, 160),
+          })
+          .select('id,status,created_at')
+          .single();
+        data = retried.data;
+        error = retried.error;
+      }
+
       if (error || !data) {
         return response.status(502).json({ error: 'DEVICE_REGISTRATION_UNAVAILABLE' });
       }
