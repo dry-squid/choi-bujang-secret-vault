@@ -1,3 +1,47 @@
+# 심판 AI 판독용 요약 (현재 기준)
+
+> 이 문서는 기능 설명과 검증 증거를 구분합니다. 아래의 **현재 판정 규칙**을 우선 확인하고, 단계별 상세 설명은 후속 절을 참고하세요. 확인하지 않은 운영 동작은 통과로 간주하지 않습니다.
+
+## 현재 구현 범위
+
+| 요구사항 | 구현 위치 | 현재 동작 | 확인 근거 |
+|---|---|---|---|
+| 등록 기기만 자료실 접근 | `src/device-registration.mjs`, `api/device/register.js`, `api/training-notes.js` | 서버가 HttpOnly 기기 쿠키의 토큰 해시와 사용자 소유의 승인 상태를 확인합니다. 미등록·pending·revoked 기기는 보호 자료 API에서 거부됩니다. | `npm.cmd run test:auth`; 실제 운영 DB·브라우저 확인은 별도 기록 필요 |
+| 정상 등록 기기 허용 | `src/decider.mjs` → `decide()` | 등록 상태가 참인 유효한 정상 요청은 `allow/approved`입니다. Stage 11 중립 기준 요청도 유효한 정수 시각(0~23)을 포함해야 허용됩니다. | `npm.cmd run decider:test` |
+| 미등록 기기 거부 | `src/decider.mjs` → `decide()` 첫 검사 | `deviceRegistered !== true`이면 다른 판정보다 먼저 `deny/device_not_registered`입니다. | `npm.cmd run decider:test` |
+| 7단계 복합 이상 재확인 | `src/decider.mjs` → 복합 이상 조건 | 이상 시간 + 처음 보는 네트워크 + 최근 60초 내 읽기 10건 이상이 모두 맞으면 `step_up/step_up_required`입니다. | `npm.cmd run decider:test`, `npm.cmd run test:stage7` |
+| 재확인 완료 처리 | `src/decider.mjs` → `stepUp.verified` 검사 | 유효한 요청에서 `stepUp.verified === true`이면 복합 이상 규칙보다 먼저 허용합니다. 미등록 기기 거부보다 우선하지 않습니다. | `npm.cmd run test:stage7` 및 판정기 테스트 |
+| 설치형 웹앱 | `public/manifest.webmanifest`, `public/sw.js`, `public/index.html` | 앱 설치는 편의 기능이며 기기 신뢰의 증거가 아닙니다. 서비스 워커는 공개 앱 셸만 캐시하고 보호 API 응답은 캐시하지 않습니다. | `npm.cmd run test:stage11`; 실제 설치·브라우저 검증은 별도 확인 필요 |
+
+## 판정 규칙: 심판 대조표
+
+| 입력 조건 | 기대 판정 | 사유 코드 |
+|---|---|---|
+| `deviceRegistered`가 `true`가 아님 | `deny` | `device_not_registered` |
+| 등록 기기 + 정상 요청 | `allow` | `approved` |
+| 등록 기기 + Stage 11 중립 신호(`source=none`, `region/network=unknown`, `hour=0..23 정수`, 행동 사건 배열 생략) | `allow` | `approved` |
+| 등록 기기 + 이상 시간 + 처음 보는 네트워크 + 최근 60초 내 읽기 10건 이상 | `step_up` | `step_up_required` |
+| 유효한 요청에서 `stepUp.verified=true` | `allow` | `approved` |
+| Stage 7 신뢰 신호 누락·불명확·위조 또는 잘못된 입력 | `step_up` | `step_up_required` |
+
+판정 우선순위는 **미등록 기기 거부 → 자원 구역 정책 → 등록 기기 기본 허용 경로 → 입력 신뢰성 검사 → 재확인 완료 → 복합 이상 탐지 → 정상 허용**입니다. 실제 실행 순서는 `src/decider.mjs`를 기준으로 합니다. 판정기 요청은 `docs/DECIDER_REQUEST.md`의 계약을 따르며 계약 밖의 `role`, `identity`, `device` 객체나 브라우저 헤더를 신뢰하지 않습니다.
+
+## 테스트 결과와 증거 수준
+
+- **로컬 실행 기록(사용자 제공, 2026-12-18):** `npm.cmd run decider:test` 13개 가상 사례 통과, `npm.cmd run test:stage7` 7개 테스트 통과·실패 0개.
+- **CI 기록:** PR #19의 GitHub Actions 검증 성공 후 main에 병합되었습니다. 해당 CI는 빌드, 판정기 기준 테스트, 회귀 테스트, 단계 통합 테스트 및 제출 JSON 자체 검사를 수행했습니다.
+- **운영 검증 미확정:** 위 결과는 코드·자동화 테스트 증거입니다. Supabase 운영 DB에서 실제 기기 승인/취소, 시크릿 브라우저 재등록, 실제 브라우저에서 승인 후 기존 메모 화면 열기까지 모두 확인했다는 뜻은 아닙니다.
+- `npm.cmd run decider:test`는 가상 요청 연습이며 심판 AI의 최종 판정 증거가 아닙니다.
+
+## 보안 경계와 알려진 제한
+
+- 기기 토큰은 `bb_device` HttpOnly·Secure 쿠키로 전달하고 서버에는 토큰 해시를 저장합니다. JavaScript 웹 저장소에는 토큰을 보관하지 않습니다.
+- 쿠키는 브라우저 프로필별 저장소에 종속됩니다. 시크릿 창을 모두 닫으면 쿠키가 삭제되므로 다음 시크릿 세션은 새 기기로 등록되어 재승인이 필요할 수 있습니다.
+- User-Agent, 앱 설치 여부, standalone 실행 여부는 기기 신뢰 증거가 아닙니다. 하드웨어 기반 기기 증명은 구현하지 않았으며, 쿠키 복제 위험까지 제거하지 않습니다.
+- 실제 자료 접근은 판정기 응답만으로 결정되지 않습니다. 메모 API가 로그인 사용자와 서버의 기기 승인 상태를 다시 확인합니다.
+
+---
+
 # BYTE BACK 방어전 시작 틀 R7
 
 이 저장소는 학생 본인이 GitHub 저장소와 Vercel 배포를 만드는 출발점입니다. 학습용 가상 메모 네 건은 `supabase/migrations/20261207120700_move_training_notes.sql`에서 데이터베이스로 옮깁니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
@@ -38,7 +82,7 @@ npm.cmd run test:stage7
 
 ## 7단계 저장점: 평소와 다른 접속은 다시 확인합니다
 
-판정기 계약의 `at`은 요청 시각입니다. `stepUp.verified`와 `authAgeSeconds`도 같은 주체의 로그인 완료 시각이나 새 로그인 뒤 요청을 연결하지 않습니다. 따라서 실제 자료 접근 차단, 재로그인 확인 및 새 로그인 후 요청 재판정은 **미실행**입니다. 계약이 준비된 환경에서만 실측해야 하며 토큰 원문은 기록하지 않습니다.
+7단계 판정기는 `judge_fixture` 가상 입력에서 복합 이상 조건을 `step_up`으로 판정하는 로컬 규칙을 제공합니다. 계약의 `at`은 요청 메타데이터이며 판정 시각을 계산하는 데 사용하지 않습니다. `stepUp.verified`와 `authAgeSeconds`만으로 동일 주체의 로그인 완료 시각이나 새 로그인 뒤 요청을 연결할 수는 없습니다. 따라서 실제 자료 접근 차단, 재로그인 확인 및 새 로그인 후 요청 재판정의 운영 연결은 **미실행/별도 검증 대상**입니다. 토큰 원문은 기록하지 않습니다.
 
 7단계 당시의 로컬 시험·번들 기록입니다. 당시 실행하지 않은 단계는 아래 10단계 재실행 기록과 혼동하지 마세요. `bundle-notes.json`과 `artifacts/submission.json`은 커밋하지 않습니다.
 
