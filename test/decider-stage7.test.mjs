@@ -86,6 +86,6 @@ test('malformed requests still receive exact response shape and registered rule 
 
 test('local decider practice validates every fixture response and rule id', async () => {
   const results = await checkDecider({ decide, ruleIds: RULE_IDS });
-  assert.equal(results.length, 12);
+  assert.equal(results.length, 13);
   assert.ok(results.every(result => result.passed));
 });
