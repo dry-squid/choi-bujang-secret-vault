@@ -17,7 +17,7 @@ test('로그인 세션은 서버 쿠키로 복구하며 사용자 화면 상태�
   assert.match(html, /credentials: 'same-origin'/u);
   assert.match(html, /renderAuthState\(result\.user\)/u);
   assert.match(html, /loginForm\.hidden = signed/u);
-  assert.match(html, /id="logout-button" type="button">로그아웃/u);
+  assert.match(html, /id="logout-button" type="button"[^>]*>로그아웃/u);
   assert.match(html, /loginButton\.disabled = false/u);
 });
 
@@ -40,6 +40,6 @@ test('인증된 사용자는 승인된 기기에서만 메모 생성·수정·�
   assert.match(html, /deviceRetryButton\.addEventListener\('click'/u);
   assert.match(html, /if \(!currentUser\?\.id \|\| approvedDeviceUserId !== currentUser\.id\)/u);
   assert.match(html, /noteEditor\.hidden = false/u);
-  assert.match(html, /clearNotes\('서버가 이 기기를 승인하기 전에는 보호 자료를 표시하지 않습니다\.'/u);
+  assert.match(html, /clearNotes\('관리자 승인이 확인되기 전에는 보호 자료가 표시되지 않습니다\.'/u);
   assert.doesNotMatch(html, /noteEditor\.hidden = false; if \(user\.id === activeUserId\)/u);
 });
