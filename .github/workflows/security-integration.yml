@@ -26,7 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Build public app in local verification mode
         run: npm run build -- --local
       - name: Run decider baseline first
@@ -40,8 +40,11 @@ jobs:
         run: |
           npm run test:stage7
           npm run detect:test
+          npm run test:xdr
       - name: Run stage 8–12 integration tests
         run: npm run test:security
+      - name: Run Stage 12 war-room report
+        run: npm run warroom:report
       - name: Build submission JSON (self-check only; not judge evidence)
         run: npm run bundle
       - name: Show submission bundle summary
@@ -50,7 +53,7 @@ jobs:
       - name: Upload generated submission JSON for review
         uses: actions/upload-artifact@v4
         with:
-          name: stage11-submission-json
+          name: stage12-submission-json
           path: artifacts/submission.json
           if-no-files-found: error
           retention-days: 7
