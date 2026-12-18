@@ -26,6 +26,8 @@ jobs:
         run: npm ci
       - name: Build public app in local verification mode
         run: npm run build -- --local
+      - name: Run decider baseline first
+        run: npm run decider:test
       - name: Run existing regression tests
         run: |
           npm run test:r5
@@ -34,7 +36,6 @@ jobs:
       - name: Run decider and detection checks
         run: |
           npm run test:stage7
-          npm run decider:test
           npm run detect:test
       - name: Run stage 8–12 integration tests
         run: npm run test:security
