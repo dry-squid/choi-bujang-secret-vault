@@ -317,7 +317,7 @@ npm.cmd run test:security
 
 ### 판정기 우선순위와 7단계 보존
 - 미등록 기기는 모든 다른 조건보다 먼저 `deny/device_not_registered`로 거부합니다.
-- 등록 기기의 Stage 11 중립 기준 요청은 서버가 제공한 `signals.source: "none"`, `region/network: "unknown"`이고 행동 사건 묶음이 제공되지 않은 경우 `allow/approved`입니다. 이는 위치·네트워크를 정상이라고 추정하는 것이 아니라, 해당 요청에 행동 신호가 없음을 나타내는 중립 기준 경로입니다.
+- 등록 기기의 Stage 11 중립 기준 요청은 서버가 제공한 `signals.source: "none"`, `region/network: "unknown"`이고 행동 사건 묶음이 제공되지 않으며, `signals.hour`가 0~23 사이의 정수인 경우에만 `allow/approved`입니다. 시각 신호가 없거나 범위를 벗어나면 중립 기준 요청으로 인정하지 않습니다. 이는 위치·네트워크를 정상이라고 추정하는 것이 아니라, 해당 요청에 행동 신호가 없음을 나타내는 중립 기준 경로입니다.
 - 7단계의 `judge_fixture` 입력은 기존처럼 엄격히 검사합니다. 복합 이상(이상 시간 + 처음 보는 네트워크 + 최근 고용량 읽기)은 `step_up`; 지역만 다른 정상 사건은 `allow`; 누락·불명확·위조 헤더 신호는 `step_up`입니다.
 - `stepUp.verified === true`인 유효한 재확인 결과는 이상 행동 규칙보다 먼저 허용합니다. 미등록 기기 거부 우선순위는 유지합니다.
 - `src/decider.mjs`는 `docs/DECIDER_REQUEST.md`의 계약 필드만 읽으며 `role`, `identity`, `device` 객체를 신뢰 입력으로 사용하지 않습니다. 응답의 모든 `ruleIds`는 `RULE_IDS`에 등록된 이름이어야 합니다.
@@ -331,4 +331,18 @@ npm.cmd run test:auth
 npm.cmd run test:security
 ```
 
-`decider:test`에는 등록 기기의 Stage 11 중립 기준 요청이 `allow`, 미등록 기기가 `deny`, Stage 7 복합 이상 요청이 `step_up`인지 확인하는 가상 사례가 포함됩니다. 이 검증 묶음은 13개 사례를 검사하며, 등록 기기의 중립 신호 요청에 최근 행동 사건 배열이 생략된 경우만 Stage 11 기준 경로로 허용합니다. Stage 7의 `judge_fixture` 신호 누락·불명확·위조 사례는 계속 `step_up`이어야 합니다. 자동화 테스트 통과는 코드 계약의 검증이며, 실제 브라우저·운영 DB에서 승인된 기기로 자료실이 열리는지에 대한 운영 증거를 대신하지 않습니다. 실제 배포에서는 승인 전 화면 차단, 관리자 승인 후 기존 화면 표시, 메모 목록 조회를 별도로 확인합니다.
+`decider:test`에는 등록 기기의 Stage 11 중립 기준 요청이 `allow`, 미등록 기기가 `deny`, Stage 7 복합 이상 요청이 `step_up`인지 확인하는 가상 사례가 포함됩니다. Stage 11 중립 기준 경로는 `signals.hour`가 0~23 사이의 정수인지도 검사합니다. 최근 행동 사건 배열이 생략된 중립 요청만 이 경로로 허용하며, 잘못된 시각은 중립 요청으로 허용하지 않습니다. Stage 7의 `judge_fixture` 신호 누락·불명확·위조 사례는 계속 `step_up`이어야 합니다.
+
+#### 2026-12-18 로컬 재실행 결과
+
+사용자가 프로젝트 루트 PowerShell에서 아래 두 명령을 실행해 확인했습니다.
+
+```powershell
+npm.cmd run decider:test
+npm.cmd run test:stage7
+```
+
+- `decider:test`: 13개 가상 판정 사례 모두 `통과`로 출력됐습니다. 등록 기기의 Stage 11 중립 신호 요청은 `allow/approved`, 미등록 기기는 `deny/device_not_registered`, 복합 이상 접속은 `step_up/step_up_required`였습니다. 행동·지역·네트워크·시각·접속 신호 누락, 출처 불명확, 위조 클라이언트 헤더 사례도 기대한 `step_up` 결과였습니다.
+- `test:stage7`: Node 테스트 7개 통과, 실패 0개였습니다. 일반 fixture 허용과 복합 이상 재확인, 지역 단독 차이, 미등록 기기 규칙, 누락·불명확·위조 신호, 입력에서의 역할·신원·기기 속성 무시, 응답 형식 및 fixture 검증이 통과했습니다.
+
+이 결과는 사용자가 실행한 로컬 가상 요청 및 자동화 테스트의 통과 기록입니다. `decider:test` 출력 자체가 명시하듯 심판 통과 증거는 아니며, 실제 브라우저·운영 DB에서 승인된 기기로 자료실이 열리는지에 대한 운영 증거를 대신하지 않습니다. 실제 배포에서는 승인 전 화면 차단, 관리자 승인 후 기존 화면 표시, 메모 목록 조회를 별도로 확인합니다.
