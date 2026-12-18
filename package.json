@@ -13,11 +13,12 @@
     "xdr:run": "node scripts/xdr-run.mjs",
     "test:auth": "node --test test/auth-session.test.mjs test/supabase-auth-ui.test.mjs test/training-notes-auth.test.mjs test/device-registration.test.mjs",
     "test:stage7": "node --test test/decider-stage7.test.mjs",
+    "test:stage11": "node --test test/pwa-install.test.mjs test/supabase-auth-ui.test.mjs test/training-notes-auth.test.mjs test/device-registration.test.mjs",
     "recovery:check": "node scripts/recovery-tool.mjs",
     "warroom:report": "node scripts/war-room-report.mjs",
     "test:xdr": "node --test test/xdr-run.test.mjs",
     "test:recovery": "node --test test/recovery.test.mjs test/note-recovery.test.mjs test/war-room.test.mjs",
-    "test:security": "node --test test/decider-stage7.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs test/note-recovery.test.mjs test/war-room.test.mjs test/xdr-run.test.mjs",
+    "test:security": "node --test test/decider-stage7.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs test/note-recovery.test.mjs test/war-room.test.mjs test/xdr-run.test.mjs test/pwa-install.test.mjs test/supabase-auth-ui.test.mjs",
     "test:stage10": "node --test test/note-recovery.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs"
   },
   "engines": {
