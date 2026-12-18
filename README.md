@@ -117,28 +117,41 @@ WHERE id = '<승인 취소할 device id>'
 ### 10.2 정책 파일 복구
 
 **관련 구현**
-- 스냅샷 검증·차이 계산·별도 파일 복구: `src/recovery.mjs`
-- 명령행 도구: `scripts/recovery-tool.mjs`
+- 스냅샷 해시 검증·차이 계산·별도 파일 복구: `src/recovery.mjs`
+- 실행 전 입력 재검증·버전 비교·변경 범위 표시: `scripts/recovery-tool.mjs`
 - 기준 사본: `recovery/policy.snapshot.json`
 - 기준 사본 해시: `recovery/policy.snapshot.json.sha256`
 - 변조 시험본: `recovery/policy.intruded.fixture.json`
 - 자동화 테스트: `test/recovery.test.mjs`
 
-정책 복구 도구는 먼저 SHA-256과 JSON 구조를 검사합니다. 현재 시험본에서 예상하는 변경은 `decider.ruleSemantics.device_registered` 한 항목입니다. 복구 출력은 원본 파일을 덮어쓰지 않는 별도 `.restored.json` 파일이며, 감사 기록은 JSONL에 추가합니다. 이 명령은 운영 Supabase DB, Vercel 환경변수 또는 운영 `src/decider.mjs`를 변경하지 않습니다.
+복구는 아래 순서를 지킵니다. **미리보기에서 확인한 뒤 별도 실행 명령을 시작하더라도, 복구 명령은 그 시점의 입력 파일을 다시 읽고 검증합니다.** 미리보기 결과를 이전 실행의 결과라고 가정하거나, 과거에 확인한 해시·버전을 현재 입력에 그대로 적용하지 않습니다.
 
-프로젝트 루트의 PowerShell에서 미리보기를 실행합니다.
+1. **복구 직전 입력 재읽기:** 실행할 때마다 스냅샷, 해시 파일, 현재 시험 정책 사본을 디스크에서 다시 읽습니다.
+2. **사본 존재 및 형식 확인:** 세 입력 파일 중 하나라도 없거나 읽을 수 없으면 즉시 중단합니다. JSON을 해석할 수 없거나 필수 구조가 잘못되어도 중단합니다.
+3. **무결성 검증:** 스냅샷 파일의 SHA-256을 다시 계산해 `policy.snapshot.json.sha256` 값과 비교합니다. 일치하지 않으면 중단합니다.
+4. **버전 검증:** 현재 시험 정책 사본의 `schema`, `policyVersion`, `stage`가 검증된 스냅샷의 값과 모두 같은지 비교합니다. 하나라도 다르면 중단합니다.
+5. **변경 범위 표시:** 검증을 모두 통과한 뒤 현재 시험 정책과 복구 기준 사본의 차이만 계산해 필드별 현재값·복구값과 변경 건수를 출력합니다. 이 저장소의 침공 fixture에서 예상하는 변경은 `decider.ruleSemantics.device_registered` 한 항목입니다.
+6. **복구 실행:** 위 검증과 변경 범위 확인이 끝난 경우에만 `--write-copy` 옵션에 따라 별도 `.restored.json` 파일을 생성하고 감사 JSONL에 기록을 추가합니다. 원본 스냅샷, 해시 파일, 시험 정책 사본은 덮어쓰지 않습니다.
+
+**사본 누락, 파일 읽기 실패, JSON 형식 오류, SHA-256 불일치, 버전 불일치가 발생하면 복구 파일과 감사 기록을 쓰기 전에 중단합니다.** 검증 실패를 무시하고 진행하거나, 다른 버전의 사본으로 자동 대체하지 않습니다. 이 중단은 검증 단계에서 새 복구 결과를 만들지 않는다는 의미이며, 기존 파일을 정리하거나 수정하는 동작은 하지 않습니다.
+
+프로젝트 루트 PowerShell에서 미리보기 명령을 실행합니다.
 
 ```powershell
 npm.cmd run recovery:check -- --snapshot recovery/policy.snapshot.json --candidate recovery/policy.intruded.fixture.json
 ```
 
-변경 항목과 사본 SHA-256을 확인한 다음에만 별도 사본을 생성합니다.
+미리보기 출력에서 기준 버전 `stage9-baseline`, Stage 9, 사본 SHA-256, 변경 건수, 변경 경로와 이전값·복구값을 확인합니다. 예상 변경 경로와 건수가 다르거나 오류가 나오면 복구 명령을 실행하지 말고 입력 사본을 먼저 조사합니다.
+
+변경 범위가 예상과 일치할 때 복구 명령을 실행합니다.
 
 ```powershell
 npm.cmd run recovery:check -- --snapshot recovery/policy.snapshot.json --candidate recovery/policy.intruded.fixture.json --write-copy --output recovery/policy.restored.json --audit recovery/policy-restore.audit.jsonl
 ```
 
-기대 결과는 기준 버전 `stage9-baseline`, Stage 9, 변경 1건, 변경 경로 `decider.ruleSemantics.device_registered`입니다. 출력 파일이 이미 있으면 도구는 덮어쓰지 않고 중단합니다. 이 절차의 성공은 **로컬 정책 사본 복구 성공**만 증명합니다.
+**복구 명령도 입력 파일을 새로 읽고 SHA-256·버전·변경 범위를 다시 확인한 다음 쓰기를 시작합니다.** 따라서 미리보기 후 사본이나 해시 파일이 바뀌었거나 사라졌다면, 새 복구 실행은 검증 단계에서 중단됩니다. 출력 파일이 이미 존재하면 덮어쓰지 않고 중단합니다.
+
+복구 결과는 별도 정책 파일과 로컬 감사 JSONL에만 기록됩니다. 실제 `src/decider.mjs`, `aleph.config.json`, Supabase 운영 DB·권한은 변경하지 않습니다. 이 절차의 성공은 **검증된 저장소 정책 사본의 로컬 복구 성공**만 증명하며, 운영 DB 복원이나 실제 접근 정책 재시험을 증명하지 않습니다.
 
 ### 10.3 Supabase 메모 백업 준비
 
