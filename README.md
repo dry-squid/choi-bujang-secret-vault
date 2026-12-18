@@ -92,7 +92,7 @@ WHERE id = '<승인 취소할 device id>'
 
 
 ## 8단계 저장점: 자료 구역 경계
-\`src/resource-zone-policy.mjs\`는 자료 서비스의 명시된 메모 경로와 공지 읽기만 허용하고, 강사·관리자 구역, 공지 쓰기, 경로 조작, 등록되지 않은 경로를 거부합니다. 세부 테스트는 \`npm.cmd run test:security\`에 포함됩니다.
+`src/resource-zone-policy.mjs`는 자료 서비스의 명시된 메모 경로와 공지 읽기만 허용하고, 강사·관리자 구역, 공지 쓰기, 경로 조작, 등록되지 않은 경로를 거부합니다. 세부 테스트는 `npm.cmd run test:security`에 포함됩니다.
 
 ## 9단계 저장점: 조회 폭주 신호
 조회 폭주 탐지는 사용자별 10분 창의 120건 초과를 감지해 회수 제안을 반환합니다. 실제 기기 회수나 실계정 접속 차단을 수행한다고 표시하지 않습니다. 운영 엔진 연결 실측은 별도 확인 대상입니다.
@@ -109,92 +109,92 @@ WHERE id = '<승인 취소할 device id>'
 
 | 기능 | 목적 | 기준 파일/데이터 | 결과가 증명하는 범위 |
 |---|---|---|---|
-| 정책 파일 복구 | 변경된 정책 파일을 검증된 저장소 사본으로 복구 | \`recovery/policy.snapshot.json\`, \`recovery/policy.snapshot.json.sha256\`, \`recovery/policy.intruded.fixture.json\` | 로컬 정책 파일 복구와 로컬 감사 기록 |
-| Supabase 메모 복구 | 시험 계정 B 소유의 메모 한 건을 백업 내용으로 복구 | \`training_note_recovery_backups\` 테이블의 한 행 | 해당 메모의 DB 복구 및 트랜잭션 감사 행 |
+| 정책 파일 복구 | 변경된 정책 파일을 검증된 저장소 사본으로 복구 | `recovery/policy.snapshot.json`, `recovery/policy.snapshot.json.sha256`, `recovery/policy.intruded.fixture.json` | 로컬 정책 파일 복구와 로컬 감사 기록 |
+| Supabase 메모 복구 | 시험 계정 B 소유의 메모 한 건을 백업 내용으로 복구 | `training_note_recovery_backups` 테이블의 한 행 | 해당 메모의 DB 복구 및 트랜잭션 감사 행 |
 
-**중요:** \`recovery/policy.snapshot.json\`은 Stage 9 기준 정책 파일입니다. \`liveDatabaseExport: false\`이므로 운영 Supabase에서 추출한 DB 백업이 아닙니다. 실제 DB 정책과 스냅샷의 일치 여부는 \`docs/STAGE10_POLICY_CHECK.sql\`의 읽기 전용 조회 결과로 따로 확인해야 합니다. 이 SQL은 메모 복구 기록이나 감사 행의 존재를 검사하지 않습니다.
+**중요:** `recovery/policy.snapshot.json`은 Stage 9 기준 정책 파일입니다. `liveDatabaseExport: false`이므로 운영 Supabase에서 추출한 DB 백업이 아닙니다. 실제 DB 정책과 스냅샷의 일치 여부는 `docs/STAGE10_POLICY_CHECK.sql`의 읽기 전용 조회 결과로 따로 확인해야 합니다. 이 SQL은 메모 복구 기록이나 감사 행의 존재를 검사하지 않습니다.
 
 ### 10.2 정책 파일 복구
 
 **관련 구현**
-- 스냅샷 검증·차이 계산·별도 파일 복구: \`src/recovery.mjs\`
-- 명령행 도구: \`scripts/recovery-tool.mjs\`
-- 기준 사본: \`recovery/policy.snapshot.json\`
-- 기준 사본 해시: \`recovery/policy.snapshot.json.sha256\`
-- 변조 시험본: \`recovery/policy.intruded.fixture.json\`
-- 자동화 테스트: \`test/recovery.test.mjs\`
+- 스냅샷 검증·차이 계산·별도 파일 복구: `src/recovery.mjs`
+- 명령행 도구: `scripts/recovery-tool.mjs`
+- 기준 사본: `recovery/policy.snapshot.json`
+- 기준 사본 해시: `recovery/policy.snapshot.json.sha256`
+- 변조 시험본: `recovery/policy.intruded.fixture.json`
+- 자동화 테스트: `test/recovery.test.mjs`
 
-정책 복구 도구는 먼저 SHA-256과 JSON 구조를 검사합니다. 현재 시험본에서 예상하는 변경은 \`decider.ruleSemantics.device_registered\` 한 항목입니다. 복구 출력은 원본 파일을 덮어쓰지 않는 별도 \`.restored.json\` 파일이며, 감사 기록은 JSONL에 추가합니다. 이 명령은 운영 Supabase DB, Vercel 환경변수 또는 운영 \`src/decider.mjs\`를 변경하지 않습니다.
+정책 복구 도구는 먼저 SHA-256과 JSON 구조를 검사합니다. 현재 시험본에서 예상하는 변경은 `decider.ruleSemantics.device_registered` 한 항목입니다. 복구 출력은 원본 파일을 덮어쓰지 않는 별도 `.restored.json` 파일이며, 감사 기록은 JSONL에 추가합니다. 이 명령은 운영 Supabase DB, Vercel 환경변수 또는 운영 `src/decider.mjs`를 변경하지 않습니다.
 
 프로젝트 루트의 PowerShell에서 미리보기를 실행합니다.
 
-\`\`\`powershell
+```powershell
 npm.cmd run recovery:check -- --snapshot recovery/policy.snapshot.json --candidate recovery/policy.intruded.fixture.json
-\`\`\`
+```
 
 변경 항목과 사본 SHA-256을 확인한 다음에만 별도 사본을 생성합니다.
 
-\`\`\`powershell
+```powershell
 npm.cmd run recovery:check -- --snapshot recovery/policy.snapshot.json --candidate recovery/policy.intruded.fixture.json --write-copy --output recovery/policy.restored.json --audit recovery/policy-restore.audit.jsonl
-\`\`\`
+```
 
-기대 결과는 기준 버전 \`stage9-baseline\`, Stage 9, 변경 1건, 변경 경로 \`decider.ruleSemantics.device_registered\`입니다. 출력 파일이 이미 있으면 도구는 덮어쓰지 않고 중단합니다. 이 절차의 성공은 **로컬 정책 사본 복구 성공**만 증명합니다.
+기대 결과는 기준 버전 `stage9-baseline`, Stage 9, 변경 1건, 변경 경로 `decider.ruleSemantics.device_registered`입니다. 출력 파일이 이미 있으면 도구는 덮어쓰지 않고 중단합니다. 이 절차의 성공은 **로컬 정책 사본 복구 성공**만 증명합니다.
 
 ### 10.3 Supabase 메모 백업 준비
 
 **관련 파일**
-- 테이블·함수·권한 migration: \`supabase/migrations/20261218130000_stage10_note_recovery.sql\`
-- 시험 계정 B의 백업 1건 생성 SQL: \`docs/STAGE10_BACKUP_B.sql\`
-- 백업 해시 계산 및 검증: \`src/note-recovery.mjs\`
-- 백업·복구 API: \`api/training-notes-restore.js\`
-- DB 복구와 감사 기록 트랜잭션: \`restore_training_note_from_backup(...)\` in \`supabase/migrations/20261218130000_stage10_note_recovery.sql\`
-- 자동화 테스트: \`test/note-recovery.test.mjs\`
+- 테이블·함수·권한 migration: `supabase/migrations/20261218130000_stage10_note_recovery.sql`
+- 시험 계정 B의 백업 1건 생성 SQL: `docs/STAGE10_BACKUP_B.sql`
+- 백업 해시 계산 및 검증: `src/note-recovery.mjs`
+- 백업·복구 API: `api/training-notes-restore.js`
+- DB 복구와 감사 기록 트랜잭션: `restore_training_note_from_backup(...)` in `supabase/migrations/20261218130000_stage10_note_recovery.sql`
+- 자동화 테스트: `test/note-recovery.test.mjs`
 
 운영 DB를 대상으로 하는 순서는 다음과 같습니다.
 
-1. Supabase Dashboard의 SQL Editor에서 \`supabase/migrations/20261218130000_stage10_note_recovery.sql\` 전체를 실행합니다. 이 migration은 비공개 백업 테이블 \`training_note_recovery_backups\`, 감사 테이블 \`training_note_recovery_audit\`, 복구 함수 \`restore_training_note_from_backup\`을 만듭니다. 브라우저 역할에는 이 테이블과 함수의 권한을 주지 않으며, 감사 테이블에는 UPDATE·DELETE 권한을 부여하지 않습니다.
+1. Supabase Dashboard의 SQL Editor에서 `supabase/migrations/20261218130000_stage10_note_recovery.sql` 전체를 실행합니다. 이 migration은 비공개 백업 테이블 `training_note_recovery_backups`, 감사 테이블 `training_note_recovery_audit`, 복구 함수 `restore_training_note_from_backup`을 만듭니다. 브라우저 역할에는 이 테이블과 함수의 권한을 주지 않으며, 감사 테이블에는 UPDATE·DELETE 권한을 부여하지 않습니다.
 2. 시험 계정 B로 자료실에 로그인합니다. 기기는 관리자 승인 상태여야 합니다. 이 단계는 계정·기기 준비이며 백업 생성 자체는 아닙니다.
-3. \`docs/STAGE10_BACKUP_B.sql\`에서 \`REPLACE_WITH_TEST_ACCOUNT_B_EMAIL\`만 시험 계정 B의 이메일로 바꾸고 실행합니다. 이 SQL은 B 소유의 가상 시작 메모 중 하나를 선택해 백업합니다. 우선순위는 과제, 포트폴리오, 아침 리추얼, 훈련 행정 자료입니다.
-4. SQL 결과가 정확히 대상 메모를 반환하는지 확인합니다. 최소한 \`backup_id\`, \`source_note_public_id\`, \`owner_id\`, \`content_sha256\`를 기록합니다. 결과가 0행이면 백업이 만들어졌다고 판정하지 않습니다.
+3. `docs/STAGE10_BACKUP_B.sql`에서 `REPLACE_WITH_TEST_ACCOUNT_B_EMAIL`만 시험 계정 B의 이메일로 바꾸고 실행합니다. 이 SQL은 B 소유의 가상 시작 메모 중 하나를 선택해 백업합니다. 우선순위는 과제, 포트폴리오, 아침 리추얼, 훈련 행정 자료입니다.
+4. SQL 결과가 정확히 대상 메모를 반환하는지 확인합니다. 최소한 `backup_id`, `source_note_public_id`, `owner_id`, `content_sha256`를 기록합니다. 결과가 0행이면 백업이 만들어졌다고 판정하지 않습니다.
 5. 백업 결과를 확보한 뒤에만 시험 대상 메모를 의도적으로 수정하거나 삭제합니다. 백업 전에 수정·삭제하면 원본 백업 증거가 되지 않습니다.
 
 백업 테이블의 해시는 다음 문자열을 UTF-8로 연결한 값의 SHA-256입니다.
 
-\`\`\`text
+```text
 source_note_public_id + newline
 owner_id + newline
 title + newline
 content
-\`\`\`
+```
 
-Node 구현 \`trainingNoteBackupSha256()\`과 PostgreSQL migration의 해시 계산식은 같은 순서와 구분자를 사용합니다. API는 메모 UUID와 소유자 UUID가 요청한 사용자와 일치하는지 확인하고, 저장된 해시를 다시 계산합니다. 해시가 없거나 일치하지 않으면 복구 트랜잭션을 호출하지 않습니다.
+Node 구현 `trainingNoteBackupSha256()`과 PostgreSQL migration의 해시 계산식은 같은 순서와 구분자를 사용합니다. API는 메모 UUID와 소유자 UUID가 요청한 사용자와 일치하는지 확인하고, 저장된 해시를 다시 계산합니다. 해시가 없거나 일치하지 않으면 복구 트랜잭션을 호출하지 않습니다.
 
 ### 10.4 실제 메모 복구 요청
 
 **정확한 공개 경로**
 
-\`\`\`http
+```http
 POST /api/training-notes/{B의 source_note_public_id}/restore
-\`\`\`
+```
 
-Vercel rewrite는 위 경로를 \`api/training-notes-restore.js\`에 전달합니다. \`aleph.config.json\`의 \`restoreRoute\`, \`allowedRoutes\` 및 \`src/resource-zone-policy.mjs\`에도 동일한 POST 경로가 등록되어 있습니다.
+Vercel rewrite는 위 경로를 `api/training-notes-restore.js`에 전달합니다. `aleph.config.json`의 `restoreRoute`, `allowedRoutes` 및 `src/resource-zone-policy.mjs`에도 동일한 POST 경로가 등록되어 있습니다.
 
-**GET이 아닙니다.** 주소를 시크릿 창의 주소창에 붙여 넣으면 GET 요청이 전송되며, API는 \`405 METHOD_NOT_ALLOWED\`와 \`Allow: POST\`를 반환합니다. 이는 복구 실패가 아니라 허용되지 않은 HTTP 메서드입니다. 복구는 로그인 세션, 같은 출처 요청, 승인된 기기 쿠키가 있는 사용자 세션에서 POST로 실행해야 합니다.
+**GET이 아닙니다.** 주소를 시크릿 창의 주소창에 붙여 넣으면 GET 요청이 전송되며, API는 `405 METHOD_NOT_ALLOWED`와 `Allow: POST`를 반환합니다. 이는 복구 실패가 아니라 허용되지 않은 HTTP 메서드입니다. 복구는 로그인 세션, 같은 출처 요청, 승인된 기기 쿠키가 있는 사용자 세션에서 POST로 실행해야 합니다.
 
 복구 API는 다음 검사를 순서대로 수행합니다.
 
 1. 요청 메서드가 POST인지, 출처가 허용됐는지, 본문이 없거나 빈 객체인지 확인합니다. 메모 내용을 요청 본문으로 덮어쓰는 방식은 허용하지 않습니다.
 2. 요청 메모 ID가 UUID인지 확인합니다.
 3. Supabase 로그인 토큰으로 학생 사용자 ID를 검증합니다.
-4. 현재 기기의 \`bb_device\` 토큰 해시가 해당 사용자 소유의 승인 기기인지 확인합니다.
-5. \`training_note_recovery_backups\`에서 요청 메모 ID와 검증된 사용자 ID가 모두 일치하는 백업 한 건을 읽습니다.
+4. 현재 기기의 `bb_device` 토큰 해시가 해당 사용자 소유의 승인 기기인지 확인합니다.
+5. `training_note_recovery_backups`에서 요청 메모 ID와 검증된 사용자 ID가 모두 일치하는 백업 한 건을 읽습니다.
 6. 백업 ID·메모 ID·소유자 ID·제목·내용으로 SHA-256을 다시 계산하고 저장된 해시와 비교합니다.
-7. 검증된 백업 ID, 메모 ID, 소유자 ID, 해시를 DB 함수에 전달합니다. DB 함수는 같은 트랜잭션 안에서 해당 메모 한 건을 갱신하거나 재생성하고, \`training_note_recovery_audit\`에 감사 행을 추가합니다.
+7. 검증된 백업 ID, 메모 ID, 소유자 ID, 해시를 DB 함수에 전달합니다. DB 함수는 같은 트랜잭션 안에서 해당 메모 한 건을 갱신하거나 재생성하고, `training_note_recovery_audit`에 감사 행을 추가합니다.
 8. 반환된 메모 ID·소유자 ID·해시·감사 이벤트 ID가 요청 및 검증 결과와 일치하는지 확인한 뒤 성공 응답을 보냅니다.
 
 **성공 응답의 구조**
 
-\`\`\`json
+```json
 {
   "id": "<복구한 메모 UUID>",
   "restored": true,
@@ -202,21 +202,21 @@ Vercel rewrite는 위 경로를 \`api/training-notes-restore.js\`에 전달합�
   "contentSha256": "<64자리 SHA-256>",
   "auditEventId": "<감사 이벤트 UUID>"
 }
-\`\`\`
+```
 
-\`mode\`는 기존 메모를 갱신하면 \`updated\`, 삭제된 메모를 다시 만들면 \`inserted\`입니다. 실제 UUID와 SHA-256은 실행 때 DB가 반환한 값이어야 하며 문서에 임의의 값으로 채우지 않습니다.
+`mode`는 기존 메모를 갱신하면 `updated`, 삭제된 메모를 다시 만들면 `inserted`입니다. 실제 UUID와 SHA-256은 실행 때 DB가 반환한 값이어야 하며 문서에 임의의 값으로 채우지 않습니다.
 
 대표 오류 응답은 다음과 같습니다.
 
 | HTTP | 오류 코드 | 의미 |
 |---:|---|---|
-| 400 | \`INVALID_NOTE_ID\` 또는 \`RESTORE_BODY_NOT_ALLOWED\` | 메모 ID 형식 또는 요청 본문 오류 |
-| 401 | \`AUTHENTICATION_REQUIRED\`, \`INVALID_AUTHORIZATION\` 등 | 로그인·사용자 검증 실패 |
-| 403 | \`ORIGIN_NOT_ALLOWED\`, \`DEVICE_NOT_APPROVED\` 등 | 출처 또는 기기 승인 실패 |
-| 404 | \`RECOVERY_BACKUP_NOT_FOUND\` | 해당 사용자 소유의 백업을 찾지 못함 |
-| 405 | \`METHOD_NOT_ALLOWED\` | GET 등 POST 이외의 요청 |
-| 409 | \`RECOVERY_BACKUP_INTEGRITY_FAILED\` | 백업 해시 불일치 |
-| 502/503 | \`RECOVERY_UNAVAILABLE\` 등 | DB·인증 제공자·설정 문제 |
+| 400 | `INVALID_NOTE_ID` 또는 `RESTORE_BODY_NOT_ALLOWED` | 메모 ID 형식 또는 요청 본문 오류 |
+| 401 | `AUTHENTICATION_REQUIRED`, `INVALID_AUTHORIZATION` 등 | 로그인·사용자 검증 실패 |
+| 403 | `ORIGIN_NOT_ALLOWED`, `DEVICE_NOT_APPROVED` 등 | 출처 또는 기기 승인 실패 |
+| 404 | `RECOVERY_BACKUP_NOT_FOUND` | 해당 사용자 소유의 백업을 찾지 못함 |
+| 405 | `METHOD_NOT_ALLOWED` | GET 등 POST 이외의 요청 |
+| 409 | `RECOVERY_BACKUP_INTEGRITY_FAILED` | 백업 해시 불일치 |
+| 502/503 | `RECOVERY_UNAVAILABLE` 등 | DB·인증 제공자·설정 문제 |
 
 ### 10.5 복구 후 반드시 별도로 확인할 증거
 
@@ -226,15 +226,15 @@ Vercel rewrite는 위 경로를 \`api/training-notes-restore.js\`에 전달합�
 |---:|---|---|
 | 1 | 사전 백업 | B 계정 소유의 백업 행 1건과 메모 ID·소유자 ID·SHA-256 |
 | 2 | 변조/삭제 | 백업 이후 대상 메모가 의도한 시험 상태로 변경 또는 삭제된 기록 |
-| 3 | 복구 실행 | 인증된 B 세션의 POST 응답 200, \`restored: true\`, 메모 ID, SHA-256, 감사 이벤트 ID |
+| 3 | 복구 실행 | 인증된 B 세션의 POST 응답 200, `restored: true`, 메모 ID, SHA-256, 감사 이벤트 ID |
 | 4 | 복구 자료 재조회 | 일반 메모 조회 또는 자료실 새로고침 후 동일 메모 ID·B 소유자·백업 당시 제목과 내용 확인 |
-| 5 | 감사 기록 | \`training_note_recovery_audit\`의 새 행에서 같은 메모 ID·소유자 ID·감사 이벤트 ID·복구 후 해시 확인 |
+| 5 | 감사 기록 | `training_note_recovery_audit`의 새 행에서 같은 메모 ID·소유자 ID·감사 이벤트 ID·복구 후 해시 확인 |
 | 6 | 소유권 격리 | B가 A의 메모를 조회·복구하려 할 때 차단되고 A의 메모가 변경되지 않음 |
 | 7 | 기존 규칙 재시험 | 1~9단계의 정상 요청은 허용되고 금지 요청은 기존 기대값대로 차단되는지 다시 확인 |
 
 감사 행 조회 예시(실제 UUID로 바꿔 실행):
 
-\`\`\`sql
+```sql
 SELECT
   audit_event_id,
   backup_id,
@@ -249,25 +249,25 @@ FROM public.training_note_recovery_audit
 WHERE source_note_public_id = '<B의 메모 UUID>'
   AND owner_id = '<B의 사용자 UUID>'
 ORDER BY occurred_at DESC;
-\`\`\`
+```
 
-조회 결과의 \`audit_event_id\`는 POST 성공 응답의 \`auditEventId\`와 같아야 합니다. \`after_content_sha256\`는 백업 행의 \`content_sha256\` 및 성공 응답의 \`contentSha256\`와 같아야 합니다. 기존 감사 행이 삭제되거나 덮어써지지 않았는지도 확인합니다. 이 조회 결과가 없으면 감사 기록을 확인했다고 기록하지 않습니다.
+조회 결과의 `audit_event_id`는 POST 성공 응답의 `auditEventId`와 같아야 합니다. `after_content_sha256`는 백업 행의 `content_sha256` 및 성공 응답의 `contentSha256`와 같아야 합니다. 기존 감사 행이 삭제되거나 덮어써지지 않았는지도 확인합니다. 이 조회 결과가 없으면 감사 기록을 확인했다고 기록하지 않습니다.
 
 ### 10.6 자동화 테스트와 실제 운영 검증의 차이
 
 프로젝트 루트 PowerShell에서 실행합니다.
 
-\`\`\`powershell
+```powershell
 npm.cmd run test:stage10
 npm.cmd run test:auth
 npm.cmd run test:security
-\`\`\`
+```
 
-- \`test/recovery.test.mjs\`: 정책 스냅샷 해시, 침공 fixture의 단일 변경, 별도 복구 파일, 기존 감사 JSONL 보존 및 출력 덮어쓰기 방지를 테스트합니다.
-- \`test/note-recovery.test.mjs\`: **mock DB**를 사용해 복구 API의 인증·기기·소유자 검사, 해시 변조 거부, DB 복구 RPC 호출 및 응답 형식을 테스트합니다. 실제 Supabase 데이터베이스에 접속하지 않습니다.
-- \`test/resource-zone-policy.test.mjs\`: 복구 경로가 notes 서비스의 UUID 대상 POST만 허용하고 잘못된 메서드·서비스·ID를 거부하는지 테스트합니다.
-- \`test:auth\`: 기존 인증·세션·기기 등록 회귀 테스트입니다.
-- \`test:security\`: 기존 판정기·자료 구역·복구·작전실·XDR 테스트를 함께 실행합니다.
+- `test/recovery.test.mjs`: 정책 스냅샷 해시, 침공 fixture의 단일 변경, 별도 복구 파일, 기존 감사 JSONL 보존 및 출력 덮어쓰기 방지를 테스트합니다.
+- `test/note-recovery.test.mjs`: **mock DB**를 사용해 복구 API의 인증·기기·소유자 검사, 해시 변조 거부, DB 복구 RPC 호출 및 응답 형식을 테스트합니다. 실제 Supabase 데이터베이스에 접속하지 않습니다.
+- `test/resource-zone-policy.test.mjs`: 복구 경로가 notes 서비스의 UUID 대상 POST만 허용하고 잘못된 메서드·서비스·ID를 거부하는지 테스트합니다.
+- `test:auth`: 기존 인증·세션·기기 등록 회귀 테스트입니다.
+- `test:security`: 기존 판정기·자료 구역·복구·작전실·XDR 테스트를 함께 실행합니다.
 
 이 명령이 모두 통과하면 **저장소 자동화 테스트 통과**로만 기록합니다. Supabase migration 적용, B 계정 백업 생성, 실제 메모 복구, 복구 후 재조회, 운영 감사 행, 실제 1~9단계 재시험은 별도 운영 증거가 있어야 통과입니다.
 
@@ -278,9 +278,9 @@ npm.cmd run test:security
 1. **구현 위치:** 위 표의 파일 경로를 그대로 기재합니다.
 2. **실행 환경:** Vercel 배포 커밋, Supabase migration 적용 여부, 시험 계정(실제 이메일 대신 A/B 표기)을 구분합니다.
 3. **백업 결과:** 백업 ID, 메모 UUID, 소유자 UUID, SHA-256을 기록합니다. 토큰·쿠키·비밀키·실제 메모 본문은 제출하지 않습니다.
-4. **복구 결과:** 요청 방식 POST, HTTP 상태, 응답의 \`restored\`, \`mode\`, \`contentSha256\`, \`auditEventId\`를 기록합니다.
+4. **복구 결과:** 요청 방식 POST, HTTP 상태, 응답의 `restored`, `mode`, `contentSha256`, `auditEventId`를 기록합니다.
 5. **독립 확인:** 복구 후 GET 재조회 결과와 감사 테이블의 대응 행을 각각 제시합니다.
 6. **재시험:** 1~9단계 각각의 정상/금지 시나리오에 대해 기대 결과와 실제 결과를 나란히 기록합니다.
-7. 확인하지 않은 항목은 PASS라고 쓰지 말고 \`미실행\` 또는 \`확인 불가\`라고 표시합니다.
+7. 확인하지 않은 항목은 PASS라고 쓰지 말고 `미실행` 또는 `확인 불가`라고 표시합니다.
 
-\`npm.cmd run bundle\`이 만드는 \`artifacts/submission.json\`은 저장소 self-check와 제출 메타데이터입니다. 이 파일만으로 실제 Supabase 복구·재조회·감사 행·운영 재시험이 수행됐다고 증명하지 않습니다. 로컬 감사 파일, 복구 출력 파일, 인증 토큰, 쿠키, 비밀키 및 실제 메모 본문은 Git에 커밋하지 않습니다.
+`npm.cmd run bundle`이 만드는 `artifacts/submission.json`은 저장소 self-check와 제출 메타데이터입니다. 이 파일만으로 실제 Supabase 복구·재조회·감사 행·운영 재시험이 수행됐다고 증명하지 않습니다. 로컬 감사 파일, 복구 출력 파일, 인증 토큰, 쿠키, 비밀키 및 실제 메모 본문은 Git에 커밋하지 않습니다.
