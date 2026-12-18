@@ -191,6 +191,8 @@ export async function buildWarRoomReport({ rootDir = ROOT } = {}) {
     service: 'notices', method: 'POST', path: '/notices', route: 'POST /notices', queryLength: 0,
   });
   const resourceZoneChecks = {
+    requestId: uuid(),
+    checkedAt: now(),
     source: 'synthetic_policy_call',
     readAllowed: Boolean(zoneRead.allowed),
     writeDenied: !zoneWrite.allowed,
@@ -207,6 +209,8 @@ export async function buildWarRoomReport({ rootDir = ROOT } = {}) {
   }));
   const detectionResult = detect(detectionEvents);
   const detection = {
+    requestId: uuid(),
+    checkedAt: now(),
     source: 'synthetic_events',
     eventCount: detectionEvents.length,
     windowSeconds: 600,
