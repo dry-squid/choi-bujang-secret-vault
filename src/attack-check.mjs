@@ -35,6 +35,7 @@ function safeBodySummary(body, byteLength) {
 
 const DECIDER_ATTACKS = {
   '등록 기기의 정상 요청': ['registered_device_normal_request', '등록된 가상 정상 요청은 allow/approved'],
+  '등록 기기의 Stage 11 중립 신호 요청': ['registered_device_stage11_neutral_request', '등록된 기기의 중립 기준 요청은 allow/approved'],
   '미등록 기기의 가상 요청': ['unregistered_device_virtual_request', '가상 미등록 기기는 deny/device_not_registered'],
   '등록 상태 값이 없는 요청': ['missing_device_registration_request', '등록 상태 누락은 deny/device_not_registered'],
   '복합 이상 접속': ['composite_anomaly_fixture', '복합 이상 가상 사건은 step_up/step_up_required'],
