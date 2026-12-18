@@ -22,6 +22,7 @@ export async function checkDecider({ decide, ruleIds }) {
   const { recentEvents: _unusedEvents, ...approvedBaselineBase } = normal;
   const approvedBaseline = {
     ...approvedBaselineBase,
+    recentEvents: [],
     signals: { source: 'none', region: 'unknown', network: 'unknown', hour: 14 },
   };
   const checks = [
