@@ -50,5 +50,5 @@ test('service worker caches only the public app shell and never intercepts prote
 test('offline page clearly refuses protected data access while disconnected', () => {
   assert.match(offlinePage, /오프라인에서는 메모·계정·기기 정보를 저장하거나 표시하지 않습니다/u);
   assert.match(offlinePage, /앱 설치 여부는 기기 승인이나 접근 권한을 의미하지 않습니다/u);
-  assert.match(offlinePage, /href="\/"\/u);
+  assert.ok(offlinePage.includes('href="/">'));
 });
