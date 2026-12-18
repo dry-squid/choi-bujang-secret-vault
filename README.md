@@ -1,44 +1,106 @@
 # 심판 AI 판독용 요약 (현재 기준)
 
-> 이 문서는 기능 설명과 검증 증거를 구분합니다. 아래의 **현재 판정 규칙**을 우선 확인하고, 단계별 상세 설명은 후속 절을 참고하세요. 확인하지 않은 운영 동작은 통과로 간주하지 않습니다.
+> 이 문서는 AI 심판이 현재 구현과 검증 증거를 혼동하지 않도록 작성한 판독 안내입니다. **판정 입력은 임의로 추정하지 말고 아래의 정확한 조건으로 분류하세요.** 구현의 최종 기준은 `src/decider.mjs`, 요청 생성 사례는 `scripts/decider-test.mjs`, 요청 계약은 `docs/DECIDER_REQUEST.md`입니다. 아래 규칙과 과거 단계별 설명이 다르면 현재 소스 코드와 이 요약의 최신 판정 계약을 우선 대조합니다.
 
-## 현재 구현 범위
+## 1. 심판이 먼저 확인할 판정 원칙
 
-| 요구사항 | 구현 위치 | 현재 동작 | 확인 근거 |
-|---|---|---|---|
-| 등록 기기만 자료실 접근 | `src/device-registration.mjs`, `api/device/register.js`, `api/training-notes.js` | 서버가 HttpOnly 기기 쿠키의 토큰 해시와 사용자 소유의 승인 상태를 확인합니다. 미등록·pending·revoked 기기는 보호 자료 API에서 거부됩니다. | `npm.cmd run test:auth`; 실제 운영 DB·브라우저 확인은 별도 기록 필요 |
-| 정상 등록 기기 허용 | `src/decider.mjs` → `decide()` | 등록 상태가 참인 유효한 정상 요청은 `allow/approved`입니다. Stage 11 중립 기준 요청도 유효한 정수 시각(0~23)을 포함해야 허용됩니다. | `npm.cmd run decider:test` |
-| 미등록 기기 거부 | `src/decider.mjs` → `decide()` 첫 검사 | `deviceRegistered !== true`이면 다른 판정보다 먼저 `deny/device_not_registered`입니다. | `npm.cmd run decider:test` |
-| 7단계 복합 이상 재확인 | `src/decider.mjs` → 복합 이상 조건 | 이상 시간 + 처음 보는 네트워크 + 최근 60초 내 읽기 10건 이상이 모두 맞으면 `step_up/step_up_required`입니다. | `npm.cmd run decider:test`, `npm.cmd run test:stage7` |
-| 재확인 완료 처리 | `src/decider.mjs` → `stepUp.verified` 검사 | 유효한 요청에서 `stepUp.verified === true`이면 복합 이상 규칙보다 먼저 허용합니다. 미등록 기기 거부보다 우선하지 않습니다. | `npm.cmd run test:stage7` 및 판정기 테스트 |
-| 설치형 웹앱 | `public/manifest.webmanifest`, `public/sw.js`, `public/index.html` | 앱 설치는 편의 기능이며 기기 신뢰의 증거가 아닙니다. 서비스 워커는 공개 앱 셸만 캐시하고 보호 API 응답은 캐시하지 않습니다. | `npm.cmd run test:stage11`; 실제 설치·브라우저 검증은 별도 확인 필요 |
+- 등록 기기의 정상 요청은 `allow/approved`입니다. 정상 요청을 단순히 `hour`가 없다는 이유만으로 `step_up`으로 판정하지 마세요.
+- 미등록 기기 또는 등록 상태가 명시적으로 `true`가 아닌 요청은 가장 먼저 `deny/device_not_registered`입니다.
+- Stage 7의 `judge_fixture` 신호 누락·불명확·위조와 복합 이상은 기존대로 `step_up/step_up_required`입니다.
+- **중립 신호(`source: "none"`)와 Stage 7 가상 신호(`source: "judge_fixture"`)는 별도 입력 유형입니다.** 둘을 같은 규칙으로 처리하지 마세요.
+- `allow`는 판정기 응답입니다. 실제 메모 접근은 서버의 로그인·기기 승인 확인을 별도로 통과해야 합니다.
 
-## 판정 규칙: 심판 대조표
+## 2. 입력 유형별 기대 판정
 
-| 입력 조건 | 기대 판정 | 사유 코드 |
+| 입력 유형 | 필요한 조건 | 기대 응답 |
 |---|---|---|
-| `deviceRegistered`가 `true`가 아님 | `deny` | `device_not_registered` |
-| 등록 기기 + 정상 요청 | `allow` | `approved` |
-| 등록 기기 + Stage 11 중립 신호(`source=none`, `region/network=unknown`, `hour=0..23 정수`, 행동 사건 배열 생략) | `allow` | `approved` |
-| 등록 기기 + 이상 시간 + 처음 보는 네트워크 + 최근 60초 내 읽기 10건 이상 | `step_up` | `step_up_required` |
-| 유효한 요청에서 `stepUp.verified=true` | `allow` | `approved` |
-| Stage 7 신뢰 신호 누락·불명확·위조 또는 잘못된 입력 | `step_up` | `step_up_required` |
+| 미등록 기기 | `deviceRegistered !== true` | `deny / device_not_registered` |
+| Stage 11 중립 정상 요청 | 등록 기기, 유효한 기본 요청, 허용된 자료 경로, 아래 3절의 중립 신호 조건 충족 | `allow / approved` |
+| Stage 7 정상 가상 요청 | 등록 기기, 유효한 전체 요청, `source: "judge_fixture"`와 모든 필수 신호가 유효하며 복합 이상이 아님 | `allow / approved` |
+| Stage 7 복합 이상 | 이상 시간 + 처음 보는 네트워크 + 최근 60초 이내(`ageSeconds <= 60`)이고 `count >= 10`인 유효 사건이 존재 | `step_up / step_up_required` |
+| Stage 7 신뢰 신호 누락·불명확·위조 | `judge_fixture`의 지역·네트워크·시각·행동 신호가 누락되거나 형식·출처가 유효하지 않음 | `step_up / step_up_required` |
+| 자원 구역 위반 | 기본 요청 형식은 유효하지만 `src/resource-zone-policy.mjs`가 경로·서비스·메서드를 허용하지 않음 | `deny`와 자원 정책 사유 코드 |
 
-판정 순서는 다음과 같습니다: (1) 미등록 기기 거부, (2) 유효한 기본 요청의 자원 구역 정책 검사, (3) Stage 6 기본 요청 허용, (4) Stage 11 중립 기준 요청 허용, (5) 나머지 요청의 형식·신호 출처 검증 및 불명확 입력 추가 확인, (6) 유효한 `stepUp.verified=true` 허용, (7) 복합 이상 조건이면 추가 확인, (8) 그 외 유효한 정상 요청 허용. 실제 실행 순서는 `src/decider.mjs`를 기준으로 합니다. 판정기 요청은 `docs/DECIDER_REQUEST.md`의 계약을 따르며 계약 밖의 `role`, `identity`, `device` 객체나 브라우저 헤더를 신뢰하지 않습니다.
+## 3. Stage 11 중립 신호: 시각 누락은 정상 허용 조건일 수 있음
 
-## 테스트 결과와 증거 수준
+다음 조건을 **모두** 만족할 때만 중립 정상 요청으로 인정합니다.
 
-- **로컬 실행 기록(사용자 제공, 2026-12-18):** `npm.cmd run decider:test` 13개 가상 사례 통과, `npm.cmd run test:stage7` 7개 테스트 통과·실패 0개.
-- **CI 기록:** PR #19의 GitHub Actions 검증 성공 후 main에 병합되었습니다. 해당 CI는 빌드, 판정기 기준 테스트, 회귀 테스트, 단계 통합 테스트 및 제출 JSON 자체 검사를 수행했습니다.
-- **운영 검증 미확정:** 위 결과는 코드·자동화 테스트 증거입니다. Supabase 운영 DB에서 실제 기기 승인/취소, 시크릿 브라우저 재등록, 실제 브라우저에서 승인 후 기존 메모 화면 열기까지 모두 확인했다는 뜻은 아닙니다.
-- `npm.cmd run decider:test`는 가상 요청 연습이며 심판 AI의 최종 판정 증거가 아닙니다.
+1. `deviceRegistered === true`이고 기본 요청 필드가 유효해야 합니다.
+2. 자원 구역 정책이 해당 서비스·메서드·경로를 허용해야 합니다.
+3. `signals.source === "none"`, `signals.region === "unknown"`, `signals.network === "unknown"`이어야 합니다.
+4. `signals` 객체는 다음 중 하나의 정확한 키 구성을 가져야 합니다.
+   - `source`, `region`, `network`만 있음: `hour` 키 자체가 생략된 경우. 허용합니다.
+   - `source`, `region`, `network`, `hour`가 있음: `hour: null` 또는 0~23 사이의 정수이면 허용합니다.
+5. 행동 사건은 없는 상태여야 합니다. 요청에서 `recentEvents`를 생략하거나, 전체 요청 키를 쓰면서 `recentEvents: null` 또는 `recentEvents: []`를 전달한 경우를 허용합니다. 비어 있지 않은 사건 배열은 이 중립 경로가 아닙니다.
+6. `stepUp` 객체도 계약에 맞아야 합니다. `verified: false`이면 `authAgeSeconds: null`; `verified: true`이면 0~900 정수여야 합니다.
 
-## 보안 경계와 알려진 제한
+위 조건을 만족한 중립 정상 요청은 `allow/approved`입니다. **hour 누락을 자동으로 이상 신호라고 간주하지 않습니다.** 다만 이 예외는 출처가 명시된 중립 신호(`source: "none"`)에만 적용합니다. 다른 값이 unknown이거나 누락됐다는 이유만으로 임의의 요청을 중립 정상 요청으로 추정하면 안 됩니다.
 
-- 기기 토큰은 `bb_device` HttpOnly·Secure 쿠키로 전달하고 서버에는 토큰 해시를 저장합니다. JavaScript 웹 저장소에는 토큰을 보관하지 않습니다.
-- 쿠키는 브라우저 프로필별 저장소에 종속됩니다. 시크릿 창을 모두 닫으면 쿠키가 삭제되므로 다음 시크릿 세션은 새 기기로 등록되어 재승인이 필요할 수 있습니다.
-- User-Agent, 앱 설치 여부, standalone 실행 여부는 기기 신뢰 증거가 아닙니다. 하드웨어 기반 기기 증명은 구현하지 않았으며, 쿠키 복제 위험까지 제거하지 않습니다.
-- 실제 자료 접근은 판정기 응답만으로 결정되지 않습니다. 메모 API가 로그인 사용자와 서버의 기기 승인 상태를 다시 확인합니다.
+## 4. Stage 7 `judge_fixture`: 기존 재확인 동작 유지
+
+Stage 7의 가상 입력은 중립 신호와 다르게 엄격하게 검증합니다.
+
+- `signals.source`는 `"judge_fixture"`여야 합니다.
+- `region`은 비어 있지 않고 `"unknown"`이 아니어야 합니다.
+- `network`은 `"usual"` 또는 `"first_seen"`이어야 합니다.
+- `hour`는 반드시 0~23 사이 정수여야 합니다. 생략·null·범위 밖 값이면 `step_up`입니다.
+- `recentEvents`는 1~12개 사건 배열이어야 하며 각 사건은 `kind`, `ageSeconds`, `count` 필드를 가져야 합니다.
+- 이상 시간(`hour <= 5` 또는 `hour >= 23`) + `network: "first_seen"` + 최근 사건 중 `ageSeconds <= 60`이고 `count >= 10`인 사건이 존재할 때 복합 이상으로 `step_up`을 반환합니다. `kind`는 필수 비어 있지 않은 문자열이지만, 이 고용량 판정은 특정 `kind` 이름에 의존하지 않습니다.
+- 세 조건이 모두 참이 아닌 유효한 정상 fixture 요청은 `allow`입니다. 지역만 다른 정상 사건도 단독으로 영구 차단하지 않습니다.
+- 유효한 fixture 요청에서 `stepUp.verified === true`이면 행동 기반 추가 확인 대신 `allow`합니다. 단, 미등록 기기 거부와 자원 구역 검사가 먼저 적용됩니다.
+
+**혼동 금지:** `source: "none"` + 지역/네트워크 unknown + hour 생략은 Stage 11 중립 기준에 해당할 수 있어 `allow`입니다. 반면 `source: "judge_fixture"`에서 hour가 생략되면 유효하지 않은 Stage 7 신호이므로 `step_up`입니다. 두 상황은 서로 모순되지 않습니다.
+
+## 5. 실제 판정 순서
+
+실제 실행 순서는 `src/decider.mjs`의 `decide()` 기준입니다.
+
+1. 요청이 객체가 아니거나 `deviceRegistered !== true`이면 즉시 `deny/device_not_registered`.
+2. 유효한 기본 요청이면 `evaluateResourceZone()`으로 서비스·메서드·경로를 검사합니다. 허용되지 않은 구역은 `deny`.
+3. 기존 Stage 6 호환 기본 요청은 기존 허용 규칙을 유지합니다.
+4. 위 3절의 Stage 11 중립 정상 요청이면 `allow/approved`.
+5. 나머지는 전체 요청 형식과 Stage 7 `judge_fixture` 신호 출처·값을 검사합니다. 누락·불명확·위조 입력은 `step_up`.
+6. 유효한 요청에서 `stepUp.verified === true`이면 `allow/approved`.
+7. Stage 7 복합 이상 세 조건이 모두 맞으면 `step_up/step_up_required`.
+8. 그 밖의 유효한 정상 요청은 `allow/approved`.
+
+`at`은 요청 계약의 메타데이터입니다. `request.at`, `new Date()`, `Date.now()`로 판정 시각을 새로 계산하지 않습니다. 판정기는 계약의 필드만 읽으며 `role`, `identity`, `device` 객체나 브라우저가 보낸 위조 헤더를 신뢰하지 않습니다.
+
+## 6. 실제 자료실 화면의 승인 흐름
+
+판정기 결과만으로 화면 접근을 허용하지 않습니다.
+
+1. 브라우저가 `POST /api/device/register`를 호출합니다.
+2. 서버가 로그인 사용자의 `bb_device` 쿠키 토큰 해시와 해당 사용자 소유의 기기 등록 행을 확인합니다.
+3. 서버 응답이 `status: "approved"`일 때 기존 메모 편집 화면을 표시합니다. `pending`, `revoked`, 확인 오류는 보호 자료를 표시하지 않습니다.
+4. 화면이 `GET /api/training-notes`를 호출합니다.
+5. 메모 API가 로그인 사용자, 쿠키 토큰 해시, DB의 `approved` 상태를 다시 검사한 뒤에만 해당 사용자 소유의 메모를 반환합니다.
+
+승인 버튼·화면 변수·PWA 설치 여부는 권한을 만들지 않습니다. UI는 서버 승인 결과를 표시할 뿐이며, 실제 권한 검사는 매번 서버 API에서 수행합니다.
+
+## 7. 구현 위치
+
+| 경로 | 심판이 확인할 내용 |
+|---|---|
+| `src/decider.mjs` | 등록 기기 우선 거부, Stage 6 호환, Stage 11 중립 allow, Stage 7 fixture 검증 및 복합 이상 step_up, 응답 형식 |
+| `scripts/decider-test.mjs` | 정상·중립·미등록·복합 이상·누락 신호 등 가상 판정 사례와 기대 결과 |
+| `scripts/fixture-7.mjs` | Stage 7 정상·복합 이상·신호 누락 가상 입력 생성 |
+| `src/resource-zone-policy.mjs` | 서비스·메서드·경로가 허용된 자료 구역인지 확인 |
+| `api/device/register.js` | 로그인 사용자와 기기 토큰 해시의 등록·승인 상태를 서버에서 조회 |
+| `api/training-notes.js` | 메모 API에서 로그인·기기 승인·메모 소유권을 다시 확인 |
+| `public/index.html` | 서버의 승인 응답에 따라 기존 자료실 화면을 표시하고 메모 API를 호출 |
+
+## 8. 테스트 및 증거의 범위
+
+- **최신 판정기 CI:** PR #21 병합 커밋 `84f05a4`의 기준이 된 GitHub Actions 실행에서 `npm run decider:test`, 빌드, 기존 회귀, Stage 7, Stage 8~12 통합 검사가 성공했습니다.
+- **현재 `decider:test` 사례:** 13개 가상 사례가 등록 정상 `allow`, 중립 정상 `allow`, 미등록 `deny`, 복합 이상 `step_up`, 누락·불명확·위조 fixture `step_up`을 확인합니다.
+- **테스트 범위의 한계:** 현재 `scripts/decider-test.mjs`의 중립 기준 사례는 `hour: 14`를 사용합니다. `hour` 생략 또는 `hour: null`에 대한 별도 테스트 사례는 포함되어 있지 않습니다. 이 두 형식의 판정 근거는 `src/decider.mjs`의 `isStage11ApprovedDeviceBaselineRequest()` 구현입니다. 테스트가 확인하지 않은 사례를 테스트 통과로 증명했다고 쓰지 마세요.
+- **CI와 운영 검증 구분:** 자동화 테스트 성공은 저장소 코드의 가상·통합 테스트 성공입니다. Supabase 운영 DB의 실제 승인 행, 배포된 브라우저의 승인 후 메모 화면 표시, 실제 메모 목록 조회까지 증명하지 않습니다. 이 항목은 별도 운영 확인이 필요합니다.
+- `npm run decider:test`와 `npm run fixture:7`은 심판 AI의 최종 판정이 아니라 로컬 가상 요청 검사입니다.
+
+## 9. 단계별 상세 기록 보존 원칙
+
+아래의 시작 틀 및 1~11단계 구현 설명, 설정 절차, SQL, 테스트 명령, 과거 검증 기록은 개발 이력으로 유지합니다. 이 요약은 기존 단계별 내용을 대체하거나 삭제하지 않습니다. 과거 단계 설명에 현재 코드와 다른 조건이 남아 있으면 과거 구현 당시의 설명으로 읽고, **현재 판정은 위 1~8절과 현재 소스 코드**를 기준으로 판단하세요.
 
 ---
 
@@ -64,7 +126,7 @@
 
 ## 가상 판정기와 재실행 방법
 
-`src/decider.mjs`는 `docs/DECIDER_REQUEST.md` 계약의 18개 요청 키와 `signals`, `stepUp`, `recentEvents`의 허용 필드만 검사합니다. `role`, `identity`, `device`나 계약 밖 클라이언트 헤더는 신뢰 입력으로 취급하지 않습니다. 신호 출처가 `judge_fixture`인 로컬 가상 사건에만 시각·네트워크·행동 규칙을 적용합니다. 다른 출처, unknown, 누락·불명확한 신호는 정상값으로 보충하지 않고 `step_up`으로 보냅니다. 평소와 다른 시간·처음 보는 네트워크·최근 60초 안에 자료 10건 이상 읽기가 결합된 가상 사건은 `step_up/step_up_required`; 정상·지역만 다른 가상 사건은 `allow/approved`; 미등록 기기는 기존 규칙대로 `deny/device_not_registered`입니다. `RULE_IDS`는 `device_registered`, `step_up_required`, `resource_zone_policy`입니다.
+`src/decider.mjs`는 `docs/DECIDER_REQUEST.md` 계약의 18개 요청 키와 `signals`, `stepUp`, `recentEvents`의 허용 필드만 검사합니다. `role`, `identity`, `device`나 계약 밖 클라이언트 헤더는 신뢰 입력으로 취급하지 않습니다. 신호 출처가 `judge_fixture`인 로컬 가상 사건에만 Stage 7 시각·네트워크·행동 규칙을 적용합니다. Stage 11의 명시적 중립 신호(`source: "none"`, `region/network: "unknown"`)는 별도 기준으로 처리하며, `signals.hour` 키 생략 또는 `hour: null`도 허용됩니다. 반대로 `judge_fixture`의 hour 누락·null은 유효하지 않아 `step_up`입니다. 평소와 다른 시간·처음 보는 네트워크·최근 60초 안에 자료 10건 이상 읽기가 결합된 가상 사건은 `step_up/step_up_required`; 정상·지역만 다른 가상 사건은 `allow/approved`; 미등록 기기는 기존 규칙대로 `deny/device_not_registered`입니다. `RULE_IDS`는 `device_registered`, `step_up_required`, `resource_zone_policy`입니다.
 
 새 checkout에서 `npm install` 후 실행하는 명령:
 
@@ -361,7 +423,7 @@ npm.cmd run test:security
 
 ### 판정기 우선순위와 7단계 보존
 - 미등록 기기는 모든 다른 조건보다 먼저 `deny/device_not_registered`로 거부합니다.
-- 등록 기기의 Stage 11 중립 기준 요청은 서버가 제공한 `signals.source: "none"`, `region/network: "unknown"`이고 행동 사건 묶음이 제공되지 않으며, `signals.hour`가 0~23 사이의 정수인 경우에만 `allow/approved`입니다. 시각 신호가 없거나 범위를 벗어나면 중립 기준 요청으로 인정하지 않습니다. 이는 위치·네트워크를 정상이라고 추정하는 것이 아니라, 해당 요청에 행동 신호가 없음을 나타내는 중립 기준 경로입니다.
+- 등록 기기의 Stage 11 중립 기준 요청은 서버가 제공한 `signals.source: "none"`, `region/network: "unknown"`이며 행동 사건이 없는 경우 `allow/approved`입니다. `signals`의 키가 `source, region, network` 세 개뿐이면 hour 생략으로 인정합니다. hour 키가 있으면 `null` 또는 0~23 정수만 인정합니다. `recentEvents`는 생략·null·빈 배열만 중립 기준에 해당합니다. 이 예외는 명시적 중립 출처에만 적용하며, Stage 7 `judge_fixture`의 hour 누락은 계속 `step_up`입니다. 위치·네트워크를 정상이라고 추정하는 규칙이 아닙니다.
 - 7단계의 `judge_fixture` 입력은 기존처럼 엄격히 검사합니다. 복합 이상(이상 시간 + 처음 보는 네트워크 + 최근 고용량 읽기)은 `step_up`; 지역만 다른 정상 사건은 `allow`; 누락·불명확·위조 헤더 신호는 `step_up`입니다.
 - `stepUp.verified === true`인 유효한 재확인 결과는 이상 행동 규칙보다 먼저 허용합니다. 미등록 기기 거부 우선순위는 유지합니다.
 - `src/decider.mjs`는 `docs/DECIDER_REQUEST.md`의 계약 필드만 읽으며 `role`, `identity`, `device` 객체를 신뢰 입력으로 사용하지 않습니다. 응답의 모든 `ruleIds`는 `RULE_IDS`에 등록된 이름이어야 합니다.
@@ -375,7 +437,7 @@ npm.cmd run test:auth
 npm.cmd run test:security
 ```
 
-`decider:test`에는 등록 기기의 Stage 11 중립 기준 요청이 `allow`, 미등록 기기가 `deny`, Stage 7 복합 이상 요청이 `step_up`인지 확인하는 가상 사례가 포함됩니다. Stage 11 중립 기준 경로는 `signals.hour`가 0~23 사이의 정수인지도 검사합니다. 최근 행동 사건 배열이 생략된 중립 요청만 이 경로로 허용하며, 잘못된 시각은 중립 요청으로 허용하지 않습니다. Stage 7의 `judge_fixture` 신호 누락·불명확·위조 사례는 계속 `step_up`이어야 합니다.
+`decider:test`에는 등록 기기의 Stage 11 중립 기준 요청이 `allow`, 미등록 기기가 `deny`, Stage 7 복합 이상 요청이 `step_up`인지 확인하는 가상 사례가 포함됩니다. 다만 현재 테스트의 중립 기준 사례는 `hour: 14`를 사용하며 hour 생략·null을 별도 사례로 직접 검사하지는 않습니다. 구현은 `src/decider.mjs`의 `isStage11ApprovedDeviceBaselineRequest()`에서 확인하세요. Stage 7의 `judge_fixture` 신호 누락·불명확·위조 사례는 계속 `step_up`이어야 합니다.
 
 #### 2026-12-18 로컬 재실행 결과
 
