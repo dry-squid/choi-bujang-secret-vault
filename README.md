@@ -24,7 +24,7 @@
 | 유효한 요청에서 `stepUp.verified=true` | `allow` | `approved` |
 | Stage 7 신뢰 신호 누락·불명확·위조 또는 잘못된 입력 | `step_up` | `step_up_required` |
 
-판정 우선순위는 **미등록 기기 거부 → 자원 구역 정책 → 등록 기기 기본 허용 경로 → 입력 신뢰성 검사 → 재확인 완료 → 복합 이상 탐지 → 정상 허용**입니다. 실제 실행 순서는 `src/decider.mjs`를 기준으로 합니다. 판정기 요청은 `docs/DECIDER_REQUEST.md`의 계약을 따르며 계약 밖의 `role`, `identity`, `device` 객체나 브라우저 헤더를 신뢰하지 않습니다.
+판정 순서는 다음과 같습니다: (1) 미등록 기기 거부, (2) 유효한 기본 요청의 자원 구역 정책 검사, (3) Stage 6 기본 요청 허용, (4) Stage 11 중립 기준 요청 허용, (5) 나머지 요청의 형식·신호 출처 검증 및 불명확 입력 추가 확인, (6) 유효한 `stepUp.verified=true` 허용, (7) 복합 이상 조건이면 추가 확인, (8) 그 외 유효한 정상 요청 허용. 실제 실행 순서는 `src/decider.mjs`를 기준으로 합니다. 판정기 요청은 `docs/DECIDER_REQUEST.md`의 계약을 따르며 계약 밖의 `role`, `identity`, `device` 객체나 브라우저 헤더를 신뢰하지 않습니다.
 
 ## 테스트 결과와 증거 수준
 
