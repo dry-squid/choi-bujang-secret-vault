@@ -61,6 +61,19 @@ function validBaseEnvelope(request) {
     && typeof request.deviceRegistered === 'boolean';
 }
 
+// Stage 11: a registered device with no behavioral telemetry uses the
+// server-provided neutral signal envelope. Do not confuse it with missing or
+// untrusted Stage 7 fixture signals, which still require step-up.
+function isStage11ApprovedDeviceBaselineRequest(request) {
+  return validBaseEnvelope(request)
+    && validStepUp(request.stepUp)
+    && hasKeys(request.signals, SIGNAL_KEYS)
+    && request.signals.source === 'none'
+    && request.signals.region === 'unknown'
+    && request.signals.network === 'unknown'
+    && request.recentEvents == null;
+}
+
 function validRequestShape(request) {
   return hasKeys(request, REQUEST_KEYS)
     && validBaseEnvelope(request)
@@ -110,6 +123,12 @@ export async function decide(request) {
 
   // Preserve Stage 6 baseline compatibility without using request.at as a time source.
   if (isStage6BaselineRequest(request)) {
+    return response(request, 'allow', 'approved', ['device_registered', 'resource_zone_policy']);
+  }
+
+  // Stage 11 approved-device baseline: neutral server signals with no
+  // behavioral-event payload are allowed; Stage 7 judge_fixture gaps remain step_up.
+  if (isStage11ApprovedDeviceBaselineRequest(request)) {
     return response(request, 'allow', 'approved', ['device_registered', 'resource_zone_policy']);
   }
 
