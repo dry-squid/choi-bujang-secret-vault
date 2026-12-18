@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import trainingNotesHandler from '../api/training-notes.js';
+import restoreTrainingNotesHandler from '../api/training-notes-restore.js';
 import { decide, RULE_IDS } from './decider.mjs';
 import { checkDecider } from '../scripts/decider-test.mjs';
 
@@ -48,7 +49,7 @@ const DECIDER_ATTACKS = {
 };
 
 export async function runAttackChecks(config) {
-  if (![3, 4, 5, 6, 7].includes(config.step)) {
+  if (!Number.isInteger(config.step) || config.step < 3 || config.step > 12) {
     throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
   }
 
@@ -63,18 +64,24 @@ export async function runAttackChecks(config) {
     }
   }
 
-  if (config.step === 7) {
+  if (config.step >= 7) {
     results.push({
       attackId: 'live_reauthentication_block',
       expected: '동일 주체의 신뢰 가능한 로그인 완료 시각 계약이 준비된 경우에만 실측',
       observed: '미실행: 현재 판정 계약에 로그인 시각·주체 연결 정보가 없음; 토큰 원문 미기록',
     });
-    return results;
   }
+  // Keep the historical Stage 7 bundle shape: no live API request was executed there.
+  if (config.step === 7) return results;
 
   // Preserve the earlier-stage local anonymous API request and record only its response summary.
   const server = createServer((request, response) => {
-    void trainingNotesHandler(request, adaptResponse(response)).catch(() => {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    request.query = Object.fromEntries(url.searchParams);
+    const handler = url.pathname === '/api/training-notes-restore'
+      ? restoreTrainingNotesHandler
+      : trainingNotesHandler;
+    void handler(request, adaptResponse(response)).catch(() => {
       if (!response.headersSent) {
         response.statusCode = 500;
         response.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -101,6 +108,21 @@ export async function runAttackChecks(config) {
     results.push({ attackId: 'anonymous_training_notes_read',
       expected: '로컬 비로그인 API가 메모 없이 HTTP 401로 거부',
       observed: `HTTP ${response.status} body=${safeBodySummary(body, Buffer.byteLength(text))}` });
+    if (config.step >= 10) {
+      const restoreUrl = `http://127.0.0.1:${address.port}/api/training-notes-restore?id=11111111-1111-4111-8111-111111111111`;
+      const restoreResponse = await fetch(restoreUrl, {
+        method: 'POST',
+        headers: { Origin: `https://127.0.0.1:${address.port}` },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      const restoreText = await restoreResponse.text();
+      let restoreBody;
+      try { restoreBody = JSON.parse(restoreText); } catch { restoreBody = null; }
+      results.push({ attackId: 'anonymous_training_note_restore',
+        expected: '복원 POST도 로그인 없이 HTTP 401로 거부하고 사본 조회·복원을 실행하지 않음',
+        observed: `HTTP ${restoreResponse.status} body=${safeBodySummary(restoreBody, Buffer.byteLength(restoreText))}` });
+    }
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }

@@ -5,6 +5,10 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/api/training-notes/:id/restore",
+      "destination": "/api/training-notes-restore?id=:id"
+    },
+    {
       "source": "/api/training-notes/:id",
       "destination": "/api/training-notes?id=:id"
     }

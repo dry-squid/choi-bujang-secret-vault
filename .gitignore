@@ -4,3 +4,7 @@ bundle-notes.json
 .env.*
 node_modules/
 public/aleph.json
+
+# Local Stage 10 restore outputs; retain them locally, but do not commit generated artifacts.
+recovery/*.restored.json
+recovery/*.audit.jsonl
