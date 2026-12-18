@@ -179,9 +179,9 @@ test('후속 migration은 public_id를 보완하고 유일성을 보장한다', 
   );
 });
 
-test('tenth-stage config retains identity and existing routes while adding one memo restore route', async () => {
+test('eleventh-stage config retains identity and all existing routes while adding installable app', async () => {
   const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
-  assert.equal(config.step, 10);
+  assert.equal(config.step, 11);
   assert.equal(config.identityProvider.issuer, 'https://ameazrqagbqeahbxeaou.supabase.co/auth/v1');
   assert.equal(config.originalApiUrl, 'https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes');
   assert.deepEqual(config.allowedRoutes, [
