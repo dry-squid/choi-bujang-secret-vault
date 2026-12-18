@@ -8,6 +8,7 @@ const REQUEST_KEYS = [
   'projectId', 'queryLength', 'querySha256', 'recentEvents', 'requestId', 'route',
   'schema', 'service', 'signals', 'stepUp', 'subjectId',
 ].sort().join(',');
+const STAGE11_BASELINE_KEYS = REQUEST_KEYS.split(',').filter(key => key !== 'recentEvents').join(',');
 const SIGNAL_KEYS = 'hour,network,region,source';
 const STEP_UP_KEYS = 'authAgeSeconds,verified';
 const EVENT_KEYS = 'ageSeconds,count,kind';
@@ -65,7 +66,8 @@ function validBaseEnvelope(request) {
 // server-provided neutral signal envelope. Do not confuse it with missing or
 // untrusted Stage 7 fixture signals, which still require step-up.
 function isStage11ApprovedDeviceBaselineRequest(request) {
-  return validBaseEnvelope(request)
+  return hasKeys(request, STAGE11_BASELINE_KEYS)
+    && validBaseEnvelope(request)
     && validStepUp(request.stepUp)
     && hasKeys(request.signals, SIGNAL_KEYS)
     && request.signals.source === 'none'
