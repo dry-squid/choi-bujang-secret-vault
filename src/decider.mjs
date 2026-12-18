@@ -73,6 +73,8 @@ function isStage11ApprovedDeviceBaselineRequest(request) {
     && request.signals.source === 'none'
     && request.signals.region === 'unknown'
     && request.signals.network === 'unknown'
+    && Number.isInteger(request.signals.hour)
+    && request.signals.hour >= 0 && request.signals.hour <= 23
     && request.recentEvents == null;
 }
 
