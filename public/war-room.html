@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BYTE BACK | 보안 작전실</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif}body{margin:0;background:#101a28;color:#ecf4ff}
+main{max-width:980px;margin:0 auto;padding:36px 20px 64px}.eyebrow{color:#8ad8df;font-weight:700;letter-spacing:.08em}
+h1{font-size:clamp(30px,6vw,44px);margin:12px 0}p{color:#bfd0e5;line-height:1.6}
+button{padding:10px 16px;border:0;border-radius:8px;background:#8ad8df;color:#101a28;font-weight:700;cursor:pointer}
+#status{margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+article{background:#1a2a3d;border:1px solid #51667c;border-radius:12px;padding:16px}
+article h2{font-size:17px;margin:0 0 8px}article p{font-size:14px;margin:8px 0}
+small{color:#8fa6bf}.pass{color:#9ee4c5}.fail,.review{color:#ffb8c2}.not_implemented,.not_configured{color:#f3cc87}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">BYTE BACK · SECURITY OPERATIONS</div>
+<h1>보안 작전실</h1>
+<p>로그인된 사용자만 접근할 수 있습니다. 이 화면은 합성 점검 결과와 기능 구현 상태만 보여주며 메모 본문이나 인증 비밀값은 표시하지 않습니다.</p>
+<button id="refresh" type="button">점검 다시 실행</button>
+<p id="status" role="status" aria-live="polite">서버 점검을 기다리는 중입니다.</p>
+<section id="summary" class="grid" aria-live="polite"></section>
+</main>
+<script type="module">
+const status=document.querySelector('#status'),summary=document.querySelector('#summary'),button=document.querySelector('#refresh');
+function safe(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function load(){
+ button.disabled=true;status.textContent='인증 및 점검 결과를 불러오는 중입니다.';summary.replaceChildren();
+ try{
+  const response=await fetch('/api/war-room',{credentials:'same-origin',cache:'no-store'});
+  if(response.status===401)throw new Error('로그인이 필요합니다. 메인 화면에서 로그인한 뒤 다시 접속하십시오.');
+  if(!response.ok)throw new Error('서버 점검 실패: HTTP '+response.status);
+  const report=await response.json();
+  status.textContent='점검 시각: '+new Date(report.generatedAt).toLocaleString()+' · '+JSON.stringify(report.counts);
+  for(const item of report.rows){
+   const card=document.createElement('article');
+   card.innerHTML='<h2>'+safe(item.stage)+' · '+safe(item.name)+'</h2><p class="'+safe(item.status)+'">'+safe(item.status.toUpperCase())+'</p><p>'+safe(item.detail)+'</p>';
+   summary.append(card);
+  }
+  const note=document.createElement('p');note.textContent=report.note;summary.append(note);
+ }catch(error){status.textContent=error.message;status.className='fail';}
+ finally{button.disabled=false;}
+}
+button.addEventListener('click',load);void load();
+</script></body></html>

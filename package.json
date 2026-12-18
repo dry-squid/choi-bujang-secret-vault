@@ -12,7 +12,11 @@
     "fixture:7": "node scripts/fixture-7.mjs",
     "xdr:run": "node scripts/xdr-run.mjs",
     "test:auth": "node --test test/auth-session.test.mjs test/supabase-auth-ui.test.mjs test/training-notes-auth.test.mjs test/device-registration.test.mjs",
-    "test:stage7": "node --test test/decider-stage7.test.mjs"
+    "test:stage7": "node --test test/decider-stage7.test.mjs",
+    "recovery:check": "node scripts/recovery-tool.mjs",
+    "warroom:report": "node scripts/war-room-report.mjs",
+    "test:xdr": "node --test test/xdr-run.test.mjs",
+    "test:recovery": "node --test test/recovery.test.mjs test/war-room.test.mjs"
   },
   "engines": {
     "node": ">=22"
