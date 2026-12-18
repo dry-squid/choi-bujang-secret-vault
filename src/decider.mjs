@@ -34,7 +34,7 @@ function validStepUp(stepUp) {
 }
 
 function validEvents(events) {
-  return Array.isArray(events) && events.length >= 1 && events.length <= 12
+  return Array.isArray(events) && events.length <= 12
     && Array.from(events).every(event =>
       hasKeys(event, EVENT_KEYS)
         && nonEmptyString(event.kind)

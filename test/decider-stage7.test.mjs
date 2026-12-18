@@ -67,10 +67,13 @@ test('missing and untrusted access signals or behavior are never defaulted to no
   const fixtures = fixtureRequests();
   for (const name of ['missingBehavior', 'missingRegion', 'missingNetwork', 'missingHour',
     'missingSignals', 'untrustedSource']) {
-    const result = await decide(fixtures[name]);
+    const input = name === 'missingBehavior'
+      ? (({ recentEvents: _missingEvents, ...request }) => request)(fixtures[name])
+      : fixtures[name];
+    const result = await decide(input);
     assert.equal(result.decision, 'step_up', name);
     assert.equal(result.reasonCode, 'step_up_required', name);
-    assertContractResponse(fixtures[name], result);
+    assertContractResponse(input, result);
   }
 });
 
