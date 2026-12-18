@@ -19,13 +19,16 @@ npm.cmd run xdr:run -- exfiltration
 ```
 
 ## 복구 사본
-복구 전용 스냅샷과 SHA-256 파일을 운영자가 별도로 준비해야 합니다. 예시 실행은 아래와 같으며 기본 동작은 미리보기뿐입니다.
+10단계에는 `recovery/policy.snapshot.json`과 해시 파일을 저장소 정책 기준선으로 둡니다. 이 사본은 현재 저장소 규칙·경로와 DB migration 기준이며 실제 Supabase 권한 추출본은 아닙니다. 운영 DB 대조는 `docs/STAGE10_POLICY_CHECK.sql`로 별도 확인합니다. 기본 동작은 미리보기뿐입니다.
 
 ```powershell
-node scripts/recovery-tool.mjs --snapshot recovery/policy.snapshot.json --candidate recovery/current-policy.json
+npm.cmd run recovery:check -- --snapshot recovery/policy.snapshot.json --candidate recovery/policy.intruded.fixture.json
 ```
 
-사본을 실제로 생성하려면 `--write-copy --output recovery/current.restored.json --audit recovery/audit.jsonl`을 추가합니다. 출력은 별도 파일이어야 하며 입력 스냅샷이나 현재 정책 파일을 덮어쓰지 않습니다.
+사본을 실제로 생성하려면 `--write-copy --output recovery/policy.restored.json --audit recovery/policy-restore.audit.jsonl`을 추가합니다. 정확한 변경 필드와 이전·복구 값이 실행 전에 표시됩니다. 출력은 별도 파일이며 입력 스냅샷·침공 fixture·실제 운영 정책을 덮어쓰지 않습니다. 이전 감사 기록은 JSONL 끝에 추가됩니다.
+
+## 단일 가상 메모 복원 (10단계)
+`supabase/migrations/20261218130000_stage10_note_recovery.sql`을 Supabase SQL Editor에서 적용한 뒤 `docs/STAGE10_BACKUP_B.sql`로 B 계정의 가상 메모 한 건을 백업합니다. 실제 ID·소유자·SHA-256은 SQL 결과를 기준으로 README에 기록해야 합니다. API는 `POST /api/training-notes/:id/restore`이며 기존 로그인·승인 기기 검증을 재사용합니다. 복원은 B 자신의 백업 하나만 대상으로 하고 ID·소유자·내용 SHA-256을 다시 검증합니다. 메모 복구와 감사 행 추가는 DB 트랜잭션 하나이며 기존 감사 기록은 수정·삭제하지 않습니다. Migration 및 실제 A/B 계정 재시험은 학생이 Supabase에서 실행하기 전까지 미실행입니다.
 
 ## 보안 작전실
 로그인 후 `/war-room.html`에 접속합니다. API는 GET만 허용하고 기존 Supabase 토큰 검증을 재사용합니다. 보고서에는 메모 제목·본문, 이메일, 토큰, 비밀키를 넣지 않습니다.

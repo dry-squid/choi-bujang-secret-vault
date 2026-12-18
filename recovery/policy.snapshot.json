@@ -1,0 +1,120 @@
+{
+  "schema": "aleph.security-policy.snapshot.v1",
+  "policyVersion": "stage9-baseline",
+  "stage": 9,
+  "sourceCommit": "6940475d3bd7bead90f522b78534736cdeb6858d",
+  "decider": {
+    "ruleIds": [
+      "device_registered",
+      "step_up_required",
+      "resource_zone_policy"
+    ],
+    "ruleSemantics": {
+      "device_registered": "deny_when_deviceRegistered_is_not_true",
+      "step_up_required": "step_up_on_unusual_hour_first_seen_network_and_recent_high_volume_reads",
+      "resource_zone_policy": "deny_unknown_routes_instructor_zone_and_notice_writes"
+    }
+  },
+  "allowedRoutes": [
+    {
+      "method": "GET",
+      "path": "/api/training-notes"
+    },
+    {
+      "method": "POST",
+      "path": "/api/training-notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/training-notes/:id"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/training-notes/:id"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/training-notes/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout"
+    },
+    {
+      "method": "POST",
+      "path": "/api/device/register"
+    }
+  ],
+  "databaseAccess": {
+    "training_notes": {
+      "rls": true,
+      "browserRoles": {
+        "PUBLIC": [],
+        "anon": [],
+        "authenticated": []
+      },
+      "service_role": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+      ],
+      "serverOwnerScope": "verified_user_id_required_for_each_user_note_operation"
+    },
+    "training_note_bootstrap": {
+      "rls": true,
+      "browserRoles": {
+        "PUBLIC": [],
+        "anon": [],
+        "authenticated": []
+      },
+      "service_role": [
+        "SELECT",
+        "INSERT"
+      ]
+    },
+    "device_registrations": {
+      "rls": true,
+      "browserRoles": {
+        "PUBLIC": [],
+        "anon": [],
+        "authenticated": []
+      },
+      "service_role": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ]
+    },
+    "training_notes_id_sequence": {
+      "browserRoles": {
+        "PUBLIC": [],
+        "anon": [],
+        "authenticated": []
+      },
+      "service_role": [
+        "USAGE",
+        "SELECT"
+      ]
+    }
+  },
+  "migrationSources": [
+    "20261207120700_move_training_notes.sql",
+    "20261207210000_secure_training_notes_crud.sql",
+    "20261214090000_revoke_training_notes_client_access.sql",
+    "20261215090000_device_registrations.sql"
+  ],
+  "liveDatabaseExport": false
+}

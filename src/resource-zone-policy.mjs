@@ -7,6 +7,7 @@ const MEMO_ROUTES = new Set(['/notes/:id','/api/notes/:id','/memos/:id','/api/me
 const NOTICE_LIST = new Set(['/notices','/api/notices']);
 const NOTICE_ITEM = new Set(['/notices/:id','/api/notices/:id']);
 const INSTRUCTOR = new Set(['instructor','admin','staff','faculty','teacher']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 function validSegment(value) {
   if (typeof value !== 'string' || !value) return false;
@@ -58,6 +59,15 @@ export function evaluateResourceZone(request) {
     return method === 'GET' && oneItemPath(path, ['/notices/','/api/notices/'])
       ? { allowed: true, reasonCode: 'approved' }
       : { allowed: false, reasonCode: 'notice_write_denied' };
+  }
+
+  // Stage 10: an isolated POST route can target exactly one canonical memo UUID.
+  if (routePath === '/api/training-notes/:id/restore') {
+    if (service !== 'notes') return { allowed: false, reasonCode: 'zone_service_mismatch' };
+    const match = new RegExp('^/api/training-notes/([^/]+)/restore$', 'iu').exec(path);
+    return method === 'POST' && match && UUID.test(match[1])
+      ? { allowed: true, reasonCode: 'approved' }
+      : { allowed: false, reasonCode: 'route_not_allowed' };
   }
 
   if (routePath === '/api/training-notes' || path === '/api/training-notes') {

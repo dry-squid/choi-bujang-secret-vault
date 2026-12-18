@@ -11,10 +11,16 @@ test('Vercel applies nosniff to every route without adding CSP', async () => {
     source: '/(.*)',
     headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }],
   }]);
-  assert.deepEqual(config.rewrites, [{
-    source: '/api/training-notes/:id',
-    destination: '/api/training-notes?id=:id',
-  }]);
+  assert.deepEqual(config.rewrites, [
+    {
+      source: '/api/training-notes/:id/restore',
+      destination: '/api/training-notes-restore?id=:id',
+    },
+    {
+      source: '/api/training-notes/:id',
+      destination: '/api/training-notes?id=:id',
+    },
+  ]);
 });
 
 test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', async () => {
@@ -24,7 +30,7 @@ test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', a
   assert.equal(baseline.version, 1);
   assert.equal(baseline.starter, 'ChoiTimo/aleph-defense-starter');
   assert.deepEqual(baseline.functions, []);
-  assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js', 'api/training-notes.js']);
+  assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js', 'api/training-notes.js', 'api/training-notes-restore.js']);
   assert.deepEqual(actual, [...baseline.functions, ...baseline.allowedNew, 'api/war-room.js'].sort());
 });
 
@@ -173,9 +179,9 @@ test('후속 migration은 public_id를 보완하고 유일성을 보장한다', 
   );
 });
 
-test('seventh-stage config retains existing identity, API, and route settings', async () => {
+test('tenth-stage config retains identity and existing routes while adding one memo restore route', async () => {
   const config = JSON.parse(await readFile(new URL('../aleph.config.json', import.meta.url), 'utf8'));
-  assert.equal(config.step, 7);
+  assert.equal(config.step, 10);
   assert.equal(config.identityProvider.issuer, 'https://ameazrqagbqeahbxeaou.supabase.co/auth/v1');
   assert.equal(config.originalApiUrl, 'https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes');
   assert.deepEqual(config.allowedRoutes, [
@@ -189,7 +195,9 @@ test('seventh-stage config retains existing identity, API, and route settings', 
     { method: 'POST', path: '/api/auth/refresh' },
     { method: 'POST', path: '/api/auth/logout' },
     { method: 'POST', path: '/api/device/register' },
+    { method: 'POST', path: '/api/training-notes/:id/restore' },
   ]);
+  assert.equal(config.restoreRoute, '/api/training-notes/:id/restore');
 });
 
 test('P7 시작 틀 안내는 실제 빌드 조건과 새 배포 시험에 맞는다', async () => {
@@ -199,4 +207,23 @@ test('P7 시작 틀 안내는 실제 빌드 조건과 새 배포 시험에 맞�
   assert.match(readme, /Vercel이 제공하는 저장소·커밋·배포 URL 정보/u);
   assert.doesNotMatch(readme, /npm start/u);
   assert.match(selfCheck, /P7-3\.png/u);
+});
+
+test('Stage 10 recovery migration limits backup access and keeps audit rows append-only', async () => {
+  const migration = await readFile(
+    new URL('../supabase/migrations/20261218130000_stage10_note_recovery.sql', import.meta.url),
+    'utf8',
+  );
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.training_note_recovery_backups/u);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.training_note_recovery_audit/u);
+  assert.match(migration, /ALTER TABLE public\.training_note_recovery_backups ENABLE ROW LEVEL SECURITY/u);
+  assert.match(migration, /ALTER TABLE public\.training_note_recovery_audit ENABLE ROW LEVEL SECURITY/u);
+  assert.match(migration, /GRANT SELECT, INSERT ON TABLE public\.training_note_recovery_backups TO service_role/u);
+  assert.match(migration, /GRANT SELECT, INSERT ON TABLE public\.training_note_recovery_audit TO service_role/u);
+  assert.match(migration, /SECURITY DEFINER/u);
+  assert.match(migration, /p_actor_user_id IS DISTINCT FROM p_owner_id/u);
+  assert.match(migration, /v_backup_sha256 <> v_backup\.content_sha256/u);
+  assert.match(migration, /INSERT INTO public\.training_note_recovery_audit/u);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.restore_training_note_from_backup[\s\S]*TO service_role/u);
+  assert.doesNotMatch(migration, /GRANT\s+[^;]*\bTO\s+(?:PUBLIC|anon|authenticated)\b/iu);
 });

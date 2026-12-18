@@ -57,10 +57,13 @@ export function restorePolicyCopy({
     if (typeof path !== 'string' || !path.trim()) throw new Error('recovery_path_required');
   }
   const sourcePaths = new Set([resolve(snapshotPath), resolve(hashPath), resolve(candidatePath)]);
-  if (sourcePaths.has(resolve(outputPath)) || resolve(outputPath) === resolve(auditPath)
-      || !resolve(outputPath).endsWith('.restored.json')) {
+  const resolvedOutput = resolve(outputPath);
+  const resolvedAudit = resolve(auditPath);
+  if (sourcePaths.has(resolvedOutput) || sourcePaths.has(resolvedAudit)
+      || resolvedOutput === resolvedAudit || !resolvedOutput.endsWith('.restored.json')) {
     throw new Error('restore_output_must_be_separate_artifact');
   }
+  if (existsSync(resolvedOutput)) throw new Error('restore_output_already_exists');
   if (!existsSync(snapshotPath) || !existsSync(hashPath) || !existsSync(candidatePath)) {
     throw new Error('recovery_input_missing');
   }

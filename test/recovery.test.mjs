@@ -37,3 +37,44 @@ test('복구는 별도 사본과 감사 기록만 만들고 원본 후보를 덮
     assert.equal(readFileSync(audit, 'utf8').includes('"livePolicyChanged":false'), true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test('Stage 10 checked-in policy snapshot matches its SHA-256 and intrusion changes one rule only', () => {
+  const snapshotText = readFileSync(new URL('../recovery/policy.snapshot.json', import.meta.url), 'utf8');
+  const expectedHash = readFileSync(new URL('../recovery/policy.snapshot.json.sha256', import.meta.url), 'utf8').trim();
+  const candidate = JSON.parse(readFileSync(new URL('../recovery/policy.intruded.fixture.json', import.meta.url), 'utf8'));
+  const { snapshot, sha256 } = verifyPolicySnapshot(snapshotText, expectedHash);
+  assert.equal(sha256, expectedHash);
+  assert.equal(candidate.schema, snapshot.schema);
+  const diff = previewPolicyRestore(candidate, snapshot);
+  assert.equal(diff.changeCount, 1);
+  assert.deepEqual(diff.changes.map(item => item.field), ['decider.ruleSemantics.device_registered']);
+  assert.equal(diff.changes[0].currentValue, '"allow_when_deviceRegistered_is_false"');
+  assert.equal(diff.changes[0].restoredValue, '"deny_when_deviceRegistered_is_not_true"');
+});
+
+test('Stage 10 recovery appends audit history and refuses to overwrite an existing restored copy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vault-stage10-recovery-'));
+  try {
+    const snapshot = join(dir, 'policy.snapshot.json');
+    const hash = snapshot + '.sha256';
+    const candidate = join(dir, 'current.json');
+    const output = join(dir, 'current.restored.json');
+    const audit = join(dir, 'audit.jsonl');
+    const text = JSON.stringify({ schema: 'test', rules: { access: 'owner_only' } }) + '\n';
+    writeFileSync(snapshot, text);
+    writeFileSync(hash, sha256Hex(text));
+    writeFileSync(candidate, JSON.stringify({ schema: 'test', rules: { access: 'any_user' } }));
+    writeFileSync(audit, '{"previous":"preserved"}\n');
+    const before = readFileSync(candidate, 'utf8');
+    restorePolicyCopy({ snapshotPath: snapshot, hashPath: hash, candidatePath: candidate, outputPath: output, auditPath: audit });
+    assert.equal(readFileSync(candidate, 'utf8'), before);
+    assert.match(readFileSync(audit, 'utf8'), /"previous":"preserved"/u);
+    assert.equal(readFileSync(audit, 'utf8').trim().split(/\r?\n/u).length, 2);
+    assert.throws(() => restorePolicyCopy({
+      snapshotPath: snapshot, hashPath: hash, candidatePath: candidate, outputPath: output, auditPath: audit,
+    }), /restore_output_already_exists/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

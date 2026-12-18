@@ -20,11 +20,17 @@ if (!snapshotPath || !candidatePath) {
     const expectedHash = readFileSync(hashPath, 'utf8').trim();
     const { snapshot, sha256 } = verifyPolicySnapshot(snapshotText, expectedHash);
     const candidate = JSON.parse(readFileSync(candidatePath, 'utf8'));
+    if (candidate.schema !== snapshot.schema || candidate.policyVersion !== snapshot.policyVersion
+        || candidate.stage !== snapshot.stage) throw new Error('policy_snapshot_version_mismatch');
     const preview = previewPolicyRestore(candidate, snapshot);
-    process.stdout.write('=== 복구 사본 무결성 확인 ===\n');
-    process.stdout.write('SHA-256: ' + sha256 + '\n');
+    process.stdout.write('=== 복구 실행 전 확인 ===\n');
+    process.stdout.write('검증된 기준 버전: ' + snapshot.policyVersion + ' (Stage ' + snapshot.stage + ')\n');
+    process.stdout.write('시험 정책 버전: ' + candidate.policyVersion + ' (Stage ' + candidate.stage + ')\n');
+    process.stdout.write('검증된 사본 SHA-256: ' + sha256 + '\n');
     process.stdout.write('변경 예정 항목: ' + preview.changeCount + '건\n');
-    for (const item of preview.changes) process.stdout.write('- ' + item.field + '\n');
+    for (const item of preview.changes) {
+      process.stdout.write('- ' + item.field + ': ' + item.currentValue + ' -> ' + item.restoredValue + '\n');
+    }
     if (args.includes('--write-copy')) {
       const outputPath = value('--output');
       const auditPath = value('--audit');

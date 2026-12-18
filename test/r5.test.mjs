@@ -28,8 +28,8 @@ test('build identity uses Vercel Git and deployment metadata', () => {
   assert.throws(() => deploymentIdentity({ ...env, VERCEL_GIT_COMMIT_SHA: 'short' }, config));
 });
 
-test('build identity accepts steps four through seven and rejects unsupported steps', () => {
-  for (const step of [4, 5, 6, 7]) assert.equal(deploymentIdentity(env, { ...config, step }).step, step);
+test('build identity accepts steps four through ten and rejects unsupported steps', () => {
+  for (const step of [4, 5, 6, 7, 8, 9, 10]) assert.equal(deploymentIdentity(env, { ...config, step }).step, step);
   assert.throws(() => deploymentIdentity(env, { ...config, step: 1 }));
 });
 

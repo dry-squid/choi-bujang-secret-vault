@@ -15,8 +15,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out the pull request head with full history
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -39,3 +42,15 @@ jobs:
           npm run detect:test
       - name: Run stage 8–12 integration tests
         run: npm run test:security
+      - name: Build submission JSON (self-check only; not judge evidence)
+        run: npm run bundle
+      - name: Show submission bundle summary
+        run: node -e "const s=require('./artifacts/submission.json'); console.log(JSON.stringify({step:s.step,commit:s.commit,changedFiles:s.changedFiles.length,policyRules:s.policyRules.length,attackAttempts:s.attackAttempts.length,restoreRoute:s.restoreRoute,blockedAt:s.blockedAt},null,2))"
+
+      - name: Upload generated submission JSON for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage10-submission-json
+          path: artifacts/submission.json
+          if-no-files-found: error
+          retention-days: 7
