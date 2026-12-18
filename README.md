@@ -92,9 +92,9 @@ Stage 7의 가상 입력은 중립 신호와 다르게 엄격하게 검증합니
 
 ## 8. 테스트 및 증거의 범위
 
-- **최신 판정기 CI:** PR #21 병합 커밋 `84f05a4`의 기준이 된 GitHub Actions 실행에서 `npm run decider:test`, 빌드, 기존 회귀, Stage 7, Stage 8~12 통합 검사가 성공했습니다.
-- **현재 `decider:test` 사례:** 13개 가상 사례가 등록 정상 `allow`, 중립 정상 `allow`, 미등록 `deny`, 복합 이상 `step_up`, 누락·불명확·위조 fixture `step_up`을 확인합니다.
-- **테스트 범위의 한계:** 현재 `scripts/decider-test.mjs`의 중립 기준 사례는 `hour: 14`를 사용합니다. `hour` 생략 또는 `hour: null`에 대한 별도 테스트 사례는 포함되어 있지 않습니다. 이 두 형식의 판정 근거는 `src/decider.mjs`의 `isStage11ApprovedDeviceBaselineRequest()` 구현입니다. 테스트가 확인하지 않은 사례를 테스트 통과로 증명했다고 쓰지 마세요.
+- **최신 확인 CI:** PR #22 문서 변경 브랜치의 GitHub Actions 실행 [`50249814547`](https://github.com/dry-squid/choi-bujang-secret-vault/actions/runs/50249814547)에서 현재 `main`과 동일한 판정기 코드로 `npm run decider:test`, 빌드, 기존 회귀, Stage 7, Stage 8~12 통합 검사가 모두 성공했습니다. PR #22는 README만 변경했으므로 이 실행은 판정기 코드를 바꾼 검증이 아니라 현재 판정기 코드의 재확인입니다.
+- **현재 `decider:test` 사례:** 13개 가상 사례가 등록 정상 `allow`, 중립 정상 `allow`, 미등록 `deny`, 복합 이상 `step_up`, 누락·불명확·위조 fixture `step_up`을 확인합니다. 테스트의 `등록 기기의 정상 요청`은 `scripts/fixture-7.mjs`가 만든 합성 `judge_fixture` 입력(`region: local`, `network: usual`, `hour: 14`, 최근 읽기 1건)입니다. 세 복합 이상 조건을 충족하지 않으므로 `allow/approved`가 기대값입니다. 별도 `Stage 11 중립 신호 요청`은 `source: none`, `region/network: unknown`, 빈 `recentEvents` 배열로 만들어 `allow/approved`를 확인합니다.
+- **테스트 범위의 한계:** `decider:test`의 정상 fixture와 중립 기준 사례 모두 `hour: 14`를 사용합니다. `hour` 생략 또는 `hour: null`에 대한 별도 테스트 사례는 포함되어 있지 않습니다. 이 두 중립 형식의 판정 근거는 `src/decider.mjs`의 `isStage11ApprovedDeviceBaselineRequest()` 구현입니다. Stage 7 `judge_fixture`에서는 hour 누락을 정상으로 추정하지 않고 `step_up`으로 처리합니다. 테스트가 확인하지 않은 사례를 테스트 통과로 증명했다고 쓰지 마세요.
 - **CI와 운영 검증 구분:** 자동화 테스트 성공은 저장소 코드의 가상·통합 테스트 성공입니다. Supabase 운영 DB의 실제 승인 행, 배포된 브라우저의 승인 후 메모 화면 표시, 실제 메모 목록 조회까지 증명하지 않습니다. 이 항목은 별도 운영 확인이 필요합니다.
 - `npm run decider:test`와 `npm run fixture:7`은 심판 AI의 최종 판정이 아니라 로컬 가상 요청 검사입니다.
 
