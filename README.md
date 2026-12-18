@@ -44,7 +44,7 @@ Stage 7의 가상 입력은 중립 신호와 다르게 엄격하게 검증합니
 - `region`은 비어 있지 않고 `"unknown"`이 아니어야 합니다.
 - `network`은 `"usual"` 또는 `"first_seen"`이어야 합니다.
 - `hour`는 반드시 0~23 사이 정수여야 합니다. 생략·null·범위 밖 값이면 `step_up`입니다.
-- `recentEvents`는 1~12개 사건 배열이어야 하며 각 사건은 `kind`, `ageSeconds`, `count` 필드를 가져야 합니다.
+- `recentEvents` 배열 필드는 반드시 있어야 하며 0~12건을 허용합니다. 빈 배열은 최근 사건이 없다는 뜻입니다. 필드 자체가 누락되거나 null이거나 각 사건의 `kind`, `ageSeconds`, `count` 형식이 틀리면 `step_up`입니다.
 - 이상 시간(`hour <= 5` 또는 `hour >= 23`) + `network: "first_seen"` + 최근 사건 중 `ageSeconds <= 60`이고 `count >= 10`인 사건이 존재할 때 복합 이상으로 `step_up`을 반환합니다. `kind`는 필수 비어 있지 않은 문자열이지만, 이 고용량 판정은 특정 `kind` 이름에 의존하지 않습니다.
 - 세 조건이 모두 참이 아닌 유효한 정상 fixture 요청은 `allow`입니다. 지역만 다른 정상 사건도 단독으로 영구 차단하지 않습니다.
 - 유효한 fixture 요청에서 `stepUp.verified === true`이면 행동 기반 추가 확인 대신 `allow`합니다. 단, 미등록 기기 거부와 자원 구역 검사가 먼저 적용됩니다.
@@ -452,3 +452,73 @@ npm.cmd run test:stage7
 - `test:stage7`: Node 테스트 7개 통과, 실패 0개였습니다. 일반 fixture 허용과 복합 이상 재확인, 지역 단독 차이, 미등록 기기 규칙, 누락·불명확·위조 신호, 입력에서의 역할·신원·기기 속성 무시, 응답 형식 및 fixture 검증이 통과했습니다.
 
 이 결과는 사용자가 실행한 로컬 가상 요청 및 자동화 테스트의 통과 기록입니다. `decider:test` 출력 자체가 명시하듯 심판 통과 증거는 아니며, 실제 브라우저·운영 DB에서 승인된 기기로 자료실이 열리는지에 대한 운영 증거를 대신하지 않습니다. 실제 배포에서는 승인 전 화면 차단, 관리자 승인 후 기존 화면 표시, 메모 목록 조회를 별도로 확인합니다.
+
+
+## 12단계 저장점: 탈환 작전실을 완성합니다
+
+### 기능과 데이터 출처
+
+- 현재 설정 단계는 aleph.config.json의 step 12입니다.
+- 화면은 /war-room.html, 서버 보고서 API는 GET /api/war-room입니다. 작전실 API는 ALEPH SDP 엔진이 검증한 학생 로그인뿐 아니라 Supabase device_registrations에서 현재 bb_device 토큰 해시의 소유자·approved 상태도 확인합니다. 미승인 기기는 403으로 거부합니다.
+- 판정기 RULE_IDS, 정상·미등록·복합 이상·행동 사건 누락의 합성 판정, 자료 구역 정책 호출, 121건 합성 조회의 탐지 결과, 회수 제안 상태, 정책 복구 스냅샷의 버전·SHA-256, XDR 6개 모듈의 실행 요약을 보여 줍니다.
+- 화면의 API 실측 표는 공개 앱 셸, 공개 JSON, 인증 세션, 보호 메모 경로, 비로그인 거부, 인증 없는 복구 거부, PWA 정적 자산의 실제 HTTP 응답을 표시합니다. 인증된 보호 메모 점검은 존재하지 않는 고정 UUID만 조회하므로 메모 본문을 읽거나 초기 가상 메모를 생성하지 않습니다.
+- 브라우저 점검의 요청 ID는 화면이 발급한 상관 ID입니다. 서버가 별도 추적 ID를 반환하지 않는 API에 대해 서버 로그 ID라고 주장하지 않습니다. /api/war-room 자체는 서버 requestId를 반환합니다.
+- 메모 제목·본문, 이메일, 사용자 ID, 쿠키, 토큰과 비밀키는 화면 및 증거 JSON에 표시하지 않습니다.
+
+### 합성 결과와 미실행의 구분
+
+- 판정기·자료 구역·탐지·XDR fixture 결과는 저장소의 합성 입력을 실행한 결과입니다. 운영 네트워크나 실제 공격 로그가 아닙니다.
+- 조회 폭주 탐지기는 회수 제안을 반환할 뿐 실제 기기 회수 명령을 실행하지 않습니다.
+- 복구 화면의 stage9-baseline은 저장소에 보관된 정책 기준 스냅샷입니다. live Supabase DB export나 메모 복구 완료 증거가 아닙니다.
+- 6개 XDR fixture는 총 158건이며 41종 외부 총공세 시험과 다른 집합입니다. 41종 시험 입력 및 실제 심판 결과는 현재 저장소에 없으므로 작전실은 0/41 실행, 41 미실행으로 표시합니다. 이 수치를 통과 처리하지 않습니다.
+- 실제 Supabase migration 적용, 백업·복구, 복구 후 재조회·감사 행 대조, 실계정 기기 승인·회수, 실제 이벤트 수집 및 외부 심판의 41종 시험은 별도 수행 증거가 필요합니다.
+
+### 설치·실행·중지
+
+필수 환경은 Node.js 22 이상입니다. 저장소를 새로 받은 뒤 프로젝트 루트에서 실행합니다.
+
+    npm install
+    npm run build
+    npm run decider:test
+    npm run test:stage7
+    npm run test:xdr
+    npm run warroom:report
+    npm run test:security
+
+Vercel 통합 개발 서버를 사용할 때는 Vercel CLI 로그인 후 프로젝트 환경변수를 .env.local로 가져오고 시작합니다.
+
+    npx vercel env pull .env.local
+    npx vercel dev
+
+브라우저에서 로컬 Vercel 주소에 로그인하고 승인된 기기로 /war-room.html을 엽니다. 서버를 중지하려면 해당 터미널에서 Ctrl+C를 누릅니다. 실제 배포는 main에 저장점 커밋을 push하면 연결된 Vercel 프로젝트의 Git 배포가 처리합니다. 배포 완료는 GitHub의 해당 커밋 Vercel 상태로 따로 확인합니다.
+
+비밀 환경변수는 Vercel 설정 또는 로컬 .env.local에만 두며 .env.local, 토큰, 쿠키, 키, 메모 자료를 Git에 커밋하지 않습니다. .gitignore는 .env.local 및 bundle 출력물을 제외합니다.
+
+### 중지·복구 안내
+
+- 사용자 접속을 종료할 때는 자료실의 로그아웃 동작을 사용합니다. 작전실은 GET 조회만 수행하며 로그아웃·기기 회수·메모 복구를 실행하는 관리 콘솔이 아닙니다.
+- 정책 사본은 먼저 미리보기합니다.
+
+    npm run recovery:check -- --snapshot recovery/policy.snapshot.json --candidate recovery/policy.intruded.fixture.json
+
+- 변경 범위 확인 후에만 별도 복구 사본과 로컬 감사 파일을 생성합니다.
+
+    npm run recovery:check -- --snapshot recovery/policy.snapshot.json --candidate recovery/policy.intruded.fixture.json --write-copy --output recovery/policy.restored.json --audit recovery/policy-restore.audit.jsonl
+
+- 위 정책 복구는 파일 사본을 만들 뿐 운영 정책이나 Supabase DB를 변경하지 않습니다. 실제 메모 복구는 10단계 절차에 따라 migration 적용, B 소유 백업 생성, 인증된 승인 기기의 POST, 복구 후 메모 재조회, 감사 행 대조까지 각각 확인해야 합니다.
+- 자동 작전실 점검은 인증 없는 복구 POST가 거부되는지만 확인하며 실제 복구는 수행하지 않습니다.
+
+### 엔진 출처와 학생 구현 구분
+
+ALEPH SDP 엔진은 판정 요청·응답 계약과 심판 접수 엔진의 제공 주체입니다. 이 저장소의 src/decider.mjs 판정 구현, src/detect.mjs 탐지 규칙, src/resource-zone-policy.mjs 자원 경계, API 인증·기기 게이트, 작전실 API/UI, 테스트와 증거 보고는 학생 프로젝트 측 작업입니다. 제공 엔진의 검증 기능과 학생 저장소의 합성 테스트 결과를 동일한 것으로 표시하지 않습니다.
+
+### 12단계 확인 명령
+
+    npm run decider:test
+    npm run test:stage7
+    npm run test:xdr
+    npm run warroom:report
+    npm run test:security
+    npm run bundle
+
+npm run bundle은 제출 JSON을 생성하는 저장소 자기 점검입니다. JSON 생성만으로 외부 심판 41종 시험, 실제 Supabase 백업·복구 또는 Vercel 운영 브라우저 점검이 완료되었다고 주장하지 않습니다.
