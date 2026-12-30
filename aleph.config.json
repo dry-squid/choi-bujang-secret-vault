@@ -53,6 +53,18 @@
     {
       "method": "POST",
       "path": "/api/training-notes/:id/restore"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notices"
+    },
+    {
+      "method": "GET",
+      "path": "/api/notices/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/api/instructor"
     }
   ],
   "originalApiUrl": "https://ameazrqagbqeahbxeaou.supabase.co/rest/v1/training_notes",
