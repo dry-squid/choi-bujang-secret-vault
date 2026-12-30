@@ -38,7 +38,7 @@ try {
   }
   // Bundle every file changed since the commit that advanced the configured stage.
   // This keeps a multi-commit stage branch from reporting only its final commit.
-  const stageConfigCommit = git('log', '-1', '--format=%H', '--', 'aleph.config.json');
+  const stageConfigCommit = git('rev-list', '-1', 'HEAD', '--', 'aleph.config.json');
   if (!stageConfigCommit) fail('aleph.config.json 단계 저장 커밋을 찾을 수 없습니다.');
   const stageBaseline = git('rev-parse', stageConfigCommit + '^');
   const changedFiles = git('diff', '--name-only', '--no-renames', stageBaseline + '..' + commit)
