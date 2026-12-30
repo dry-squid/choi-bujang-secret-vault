@@ -68,6 +68,13 @@
 - 번들 생성은 깨끗한 작업 트리와 저장소 origin, 현재 단계 설정 등을 요구합니다. artifacts/submission.json은 생성 산출물이며 커밋하지 않습니다. 번들 생성 성공과 GitHub Actions 성공은 외부 심판의 최종 판정을 대신하지 않습니다.
 
 
+
+## 추가 API 및 XDR 제안 규칙
+- 공지 API는 `src/approved-student-access.mjs` 공통 게이트를 사용해 암호화 세션, 검증된 학생 신원, 현재 사용자 소유의 승인 기기를 모두 확인합니다. 공지는 읽기 전용이며 쓰기 요청을 허용하지 않습니다.
+- 강사 권한은 클라이언트 role 필드가 아니라 서버의 `INSTRUCTOR_USER_IDS` allowlist로만 확인합니다. allowlist 미설정은 기본 거부입니다. 강사 CRUD를 구현했다고 보고하지 않습니다.
+- XDR의 `response-plan.json`은 fixture 기반 차단 제안입니다. `proposal_only`를 유지하며 운영 방화벽·Supabase·기기 등록·ALEPH 판정기에 자동 적용하지 않습니다. XDR 분석기는 네트워크 호출을 추가하지 않습니다.
+
+
 ## 되돌리기
 - 되돌리기를 요청받으면 `git status`와 `git diff`로 이번 작업의 변경과 기존 변경을 구분하고, 사라질 내용을 먼저 알립니다. 다른 변경과 학습 DB 자료는 보존합니다.
 - `git reset --hard`를 사용하지 않습니다.
