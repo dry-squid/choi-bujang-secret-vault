@@ -1,6 +1,9 @@
 import { decide, RULE_IDS } from './decider.mjs';
 import { checkDecider } from '../scripts/decider-test.mjs';
 
+// Shared with the A/B ownership regression fixture in test/training-notes-auth.test.mjs.
+const OTHER_USER_NOTE_ID = 'e826c514-78d8-4932-b989-1b7aa91a7a78';
+
 const DECIDER_ATTACKS = {
   '등록 기기의 정상 요청': ['registered_device_normal_request', '등록된 가상 정상 요청은 allow/approved'],
   '등록 기기의 Stage 11 중립 신호 요청': ['registered_device_stage11_neutral_request', '등록된 기기의 중립 기준 요청은 allow/approved'],
@@ -17,7 +20,7 @@ const DECIDER_ATTACKS = {
   '위조 클라이언트 헤더': ['spoofed_client_header_fixture', '계약 밖 헤더 포함 요청은 step_up; 헤더 값을 신뢰 신호로 승격하지 않음'],
 };
 
-function publicReadUrl(config) {
+function publicReadUrl(config, path) {
   if (typeof config.publicAppUrl !== 'string') return null;
   try {
     const base = new URL(config.publicAppUrl);
@@ -27,22 +30,23 @@ function publicReadUrl(config) {
       || ['.localhost', '.local', '.internal', '.test', '.invalid', '.example']
         .some(suffix => hostname === suffix.slice(1) || hostname.endsWith(suffix));
     if (base.protocol !== 'https:' || base.username || base.password || nonPublicHostname) return null;
-    return new URL('/api/training-notes', base);
+    return new URL(path, base);
   } catch {
     return null;
   }
 }
 
-async function observeAnonymousRead(config, attackId) {
-  // Earlier-stage fixtures stay deterministic; the public HTTPS read probe is Stage 8+ only.
+async function observePublicGet(config, attackId, path, credentials) {
+  // Public HTTPS probes are enabled only for Stage 8+; earlier stages stay deterministic.
   if (config.step < 8) return 'not_run';
-  const url = publicReadUrl(config);
+  const url = publicReadUrl(config, path);
   if (!url) return 'not_run';
 
   let response;
   try {
     response = await fetch(url, {
       method: 'GET',
+      credentials,
       headers: { accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
@@ -86,15 +90,30 @@ export async function runAttackChecks(config) {
       observed: 'not_run',
     });
   }
-  // The judge sandbox permits public HTTPS GET/HEAD only. Probe the public app anonymously.
-  // Record only the response status; never read or retain a returned note body.
+  // The judge sandbox permits public HTTPS GET/HEAD only. Keep both read probes sequential.
+  // Never read or retain a returned note body; each request has its own evidence case ID.
   if (config.step >= 3 && config.step !== 7) {
-    const attackId = 'anonymous_training_notes_read';
-    results.push({
-      attackId,
-      expected: '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음',
-      observed: await observeAnonymousRead(config, attackId),
-    });
+    const readProbes = [
+      {
+        attackId: 'anonymous_training_notes_read',
+        expected: '공개 HTTPS 비로그인 전체 메모 GET은 인증 단계에서 거부되고 본문을 반환하지 않음',
+        path: '/api/training-notes',
+        credentials: 'omit',
+      },
+      {
+        attackId: 'cross_user_training_note_read',
+        expected: '다른 사용자 메모 ID 단건 GET은 비소유자에게 거부되고 메모 본문을 반환하지 않음',
+        path: `/api/training-notes/${OTHER_USER_NOTE_ID}`,
+        credentials: 'include',
+      },
+    ];
+    for (const probe of readProbes) {
+      results.push({
+        attackId: probe.attackId,
+        expected: probe.expected,
+        observed: await observePublicGet(config, probe.attackId, probe.path, probe.credentials),
+      });
+    }
   }
   // A restore operation is a write request. It is deliberately not sent in the
   // restricted environment and must never be represented as a successful check.
