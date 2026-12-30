@@ -21,9 +21,12 @@ function publicReadUrl(config) {
   if (typeof config.publicAppUrl !== 'string') return null;
   try {
     const base = new URL(config.publicAppUrl);
-    if (base.protocol !== 'https:' || base.username || base.password
-        || !base.hostname || base.hostname === 'localhost'
-        || base.hostname === '127.0.0.1' || base.hostname === '[::1]') return null;
+    const hostname = base.hostname.toLowerCase();
+    const nonPublicHostname = !hostname || /^[0-9.]+$/u.test(hostname)
+      || hostname.includes(':') || hostname.startsWith('[')
+      || ['.localhost', '.local', '.internal', '.test', '.invalid', '.example']
+        .some(suffix => hostname === suffix.slice(1) || hostname.endsWith(suffix));
+    if (base.protocol !== 'https:' || base.username || base.password || nonPublicHostname) return null;
     return new URL('/api/training-notes', base);
   } catch {
     return null;
@@ -82,8 +85,8 @@ export async function runAttackChecks(config) {
       observed: '미실행: 현재 판정 계약에 로그인 시각·주체 연결 정보가 없음; 토큰 원문 미기록',
     });
   }
-  // The judge sandbox permits public HTTPS GET/HEAD only. Do not import or invoke
-  // local server handlers; inspect only the anonymous endpoint status, never its body.
+  // The judge sandbox permits public HTTPS GET/HEAD only. Probe the public app anonymously.
+  // Record only the response status; never read or retain a returned note body.
   if (config.step >= 3 && config.step !== 7) {
     results.push({
       attackId: 'anonymous_training_notes_read',
