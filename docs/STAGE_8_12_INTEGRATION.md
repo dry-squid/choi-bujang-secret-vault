@@ -74,3 +74,20 @@ supabase/migrations/20261218130000_stage10_note_recovery.sql을 Supabase SQL Edi
 
 ## 출처
 ALEPH SDP 엔진은 요청·응답 계약과 심판 접수 엔진 제공 주체입니다. 이 저장소의 src/decider.mjs, src/detect.mjs, src/war-room.mjs, API 경계, UI와 테스트는 학생 프로젝트 측 구현입니다. 엔진 제공 기능과 학생 코드의 결과를 혼동하지 않습니다.
+
+
+## 공지 및 강사 구역 API (동료 저장소와 비교해 추가)
+
+- `GET /api/notices`: 승인된 학생에게 공개 반 공지 목록을 반환합니다.
+- `GET /api/notices/:id`: 허용된 공지 ID 한 건만 반환합니다. 알 수 없는 ID는 404입니다.
+- 공지 경로는 읽기 전용입니다. POST/PUT/DELETE는 거부합니다.
+- 두 공지 API는 `bb_session` 인증 세션과 Supabase `device_registrations`의 현재 사용자 소유 `bb_device` SHA-256 해시가 `approved`인지를 함께 확인합니다.
+- `GET /api/instructor`는 `INSTRUCTOR_USER_IDS` 환경변수에 명시한 UUID만 통과하는 강사 권한 확인 경로입니다. 기본 설정(allowlist 미설정)은 거부입니다. 이 엔드포인트는 권한 확인만 제공하며 강사 데이터 관리 CRUD는 제공하지 않습니다.
+- 이 작업은 기존 `src/resource-zone-policy.mjs`의 공지 GET 허용·공지 쓰기 거부 정책을 실제 서버 경로에 연결합니다. 학생 판정기의 강사 구역 차단 규칙은 바꾸지 않습니다.
+
+## XDR 경보 읽기 및 차단 제안
+
+`npm run xdr:read -- <moduleKey>`는 fixture의 경보를 메타데이터로 요약하고 비밀값처럼 보이는 텍스트를 가립니다. `npm run xdr:respond -- <moduleKey>`는 `decide.mjs` 결과 중 block 및 신뢰도 0.85 이상이며 IP 형식이 유효한 항목에 대해 1시간 만료의 제안 계획을 만듭니다. 결과는 `response-plan.json`에 기록됩니다.
+
+이는 저장소의 합성 fixture 전용 제안입니다. 방화벽·서버·기기 등록 DB·ALEPH 판정기에 자동 적용하지 않습니다. 실제 네트워크 차단으로 보고하지 않습니다.
+
