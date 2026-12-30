@@ -8,7 +8,7 @@ import { createNoticeByIdHandler } from '../api/notices/[id].js';
 import { createInstructorHandler } from '../api/instructor.js';
 
 const USER_A = '16fd2706-8baf-433b-82eb-8c7fada847da';
-const DEVICE_TOKEN = 'approved-device-token-for-notice-tests';
+const DEVICE_TOKEN = 'approved-device-token-for-notice-tests-012345';
 const ENV = {
   AUTH_COOKIE_SECRET: Buffer.alloc(32, 7).toString('base64'),
   SUPABASE_URL: 'https://unit-test.supabase.co',
