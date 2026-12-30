@@ -22,7 +22,7 @@ export function createNoticeByIdHandler({ accessResolver = createApprovedStudent
       return response.status(403).json({ error: 'NOTICE_WRITE_FORBIDDEN' });
     }
 
-    const access = await accessResolver(request);
+    const access = await accessResolver(request, response);
     if (!access.ok) return response.status(access.status).json({ error: access.error });
     if (!NOTICE_ID.test(id)) return response.status(400).json({ error: 'INVALID_NOTICE_ID' });
 
