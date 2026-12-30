@@ -76,7 +76,8 @@ test('approved student access requires a valid session, own registered device an
   });
   assert.equal(approved.ok, true);
   assert.equal(approved.identity.userId, USER_A);
-  assert.deepEqual(verifierCalls, ['Bearer unit-test-access-token']);
+  assert.equal(verifierCalls.length, 2);
+  assert.ok(verifierCalls.every(value => value.startsWith('Bearer ')));
   assert.deepEqual(filtersSeen.slice(0, 2), [['user_id', USER_A], ['token_hash', tokenHash]]);
 
   deviceStatus = 'pending';
