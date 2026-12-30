@@ -24,7 +24,7 @@ export function createInstructorHandler({
       return response.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
     }
 
-    const access = await accessResolver(request);
+    const access = await accessResolver(request, response);
     if (!access.ok) return response.status(access.status).json({ error: access.error });
 
     if (!instructorIds(env).has(access.identity.userId.toLowerCase())) {
