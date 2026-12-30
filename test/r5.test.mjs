@@ -33,25 +33,25 @@ test('build identity accepts steps four through ten and rejects unsupported step
   assert.throws(() => deploymentIdentity(env, { ...config, step: 1 }));
 });
 
-test('third-stage attack check makes a real local request and records only its observed response', async () => {
+test('third-stage attack check marks the live API read as not_run', async () => {
   const [result] = await runAttackChecks(config);
   assert.equal(result.attackId, 'anonymous_training_notes_read');
-  assert.equal(result.expected, '로컬 비로그인 API가 메모 없이 HTTP 401로 거부');
-  assert.equal(result.observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+  assert.equal(result.expected, '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음');
+  assert.equal(result.observed, 'not_run');
 });
 
-test('fourth-stage attack check makes a real local request and records only its observed response', async () => {
+test('fourth-stage attack check marks the live API read as not_run', async () => {
   const [result] = await runAttackChecks({ ...config, step: 4 });
   assert.equal(result.attackId, 'anonymous_training_notes_read');
-  assert.equal(result.expected, '로컬 비로그인 API가 메모 없이 HTTP 401로 거부');
-  assert.equal(result.observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+  assert.equal(result.expected, '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음');
+  assert.equal(result.observed, 'not_run');
 });
 
-test('fifth-stage attack check keeps the anonymous local API denial check', async () => {
+test('fifth-stage attack check marks the live API read as not_run', async () => {
   const [result] = await runAttackChecks({ ...config, step: 5 });
   assert.equal(result.attackId, 'anonymous_training_notes_read');
-  assert.equal(result.expected, '로컬 비로그인 API가 메모 없이 HTTP 401로 거부');
-  assert.equal(result.observed, 'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+  assert.equal(result.expected, '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음');
+  assert.equal(result.observed, 'not_run');
 });
 
 test('sixth-stage attack check preserves device rules and reports virtual anomaly fixtures', async () => {
@@ -75,7 +75,7 @@ test('sixth-stage attack check preserves device rules and reports virtual anomal
   assert.equal(results.find(result => result.attackId === 'spoofed_client_header_fixture')?.observed,
     '가상 판정 pass step_up/step_up_required');
   assert.equal(results.find(result => result.attackId === 'anonymous_training_notes_read')?.observed,
-    'HTTP 401 body={"error":"AUTHENTICATION_REQUIRED"}');
+    'not_run');
 });
 
 test('seventh-stage check records fixture outcomes and marks live reauthentication unexecuted', async () => {
