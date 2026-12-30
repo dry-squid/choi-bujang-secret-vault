@@ -31,11 +31,41 @@
 - `aleph.config.json`의 `judgeIssuer`는 운영 측이 제출 ZIP을 만들 때 채운 심판 접수 서버 주소입니다. 학생 요청으로 변경하거나 다른 발급자 주소로 대체하지 않습니다.
 
 ## 제출 묶음과 공격 점검
-- `src/attack-check.mjs`는 `npm run bundle`에서 호출하는 저장소 자기 점검입니다. 현재 구현은 Stage 6 이후 판정기 가상 fixture를 실행하고, 단계에 따라 로컬 loopback API에 익명 요청을 보내는 점검을 포함합니다. Stage 7 재인증 연결은 현재 계약에 로그인 시각·주체 연결 정보가 없어 미실행으로 기록합니다. 이 결과를 운영 서버에 대한 실제 공격 시험으로 표현하지 않습니다.
+- src/attack-check.mjs는 npm run bundle에서 호출하는 제출 환경용 자기 점검입니다. Stage 6 이상에서 판정기 가상 fixture를 실행합니다. 익명 메모 조회 결과 항목은 Stage 3~6에서도 not_run으로 기록되며, 실제 네트워크 요청은 Stage 8 이상에서 공개 HTTPS 호스트가 유효할 때에만 GET으로 수행합니다. Stage 7에서는 이 메모 조회 항목을 만들지 않습니다. 실제 요청은 공개 앱의 /api/training-notes로 보내고 상태 코드만 기록하며 응답 본문은 읽거나 저장하지 않고 취소합니다. 실제 운영 공격 시험으로 표현하지 않습니다.
 - `npm run bundle`은 깨끗한 Git 작업 트리, origin 및 단계 기준 커밋, `aleph.config.json`, `RULE_IDS`, 설명 파일, 자기 점검 결과를 확인하고 `artifacts/submission.json`을 생성합니다. `bundle-notes.json`이 있으면 그것을, 없으면 `bundle-notes.example.json`을 사용합니다.
 - 제출 묶음 생성기의 비밀값 패턴 검사는 생성될 JSON을 대상으로 합니다. 저장소 전체의 모든 파일을 검사하는 범용 비밀정보 스캐너라고 보고하지 않습니다. 커밋 전에는 실제 변경 파일과 diff를 확인하고, 별도로 가능한 비밀정보 점검 결과를 구분해 보고합니다.
 - `bundle-notes.json`과 `artifacts/submission.json`은 커밋하지 않습니다. 비밀번호·토큰·개인키·서버 전용 키·실명·메모 본문도 제출 묶음에서 제외합니다.
 - `npm run bundle`에서 오류가 나면 첫 오류를 확인하고 한 가지 원인만 수정한 뒤 다시 실행합니다. 실행하지 않은 점검은 미실행으로 남깁니다.
+
+
+## 외부 심판 격리 환경 및 판정 피드백 반영
+
+### Stage 12 제출 환경 제약
+
+- 심판 격리 환경에서 실행되는 src/attack-check.mjs는 최소 의존성으로 유지합니다. api/* 서버 핸들러를 import하거나 그 핸들러를 통해 간접적으로 node:http, node:net, Supabase SDK가 번들에 유입되게 하지 않습니다. 로컬 loopback 서버를 열거나 node:http/node:net으로 자체 요청을 만들지 않습니다. 현재 점검기는 판정기와 fixture 검사만 import하고, 허용된 실측 요청은 런타임의 fetch를 사용합니다.
+- 공개 앱 실측은 config.publicAppUrl을 파싱한 HTTPS 주소에 한정합니다. 사용자 이름·비밀번호가 URL에 포함되거나, IP 리터럴, localhost/local/internal/test/invalid/example 도메인인 경우 요청하지 않고 not_run으로 기록합니다. URL이 유효하지 않거나 fetch가 실패해도 성공으로 바꾸지 않습니다.
+- 익명 메모 조회의 실제 요청은 Stage 8 이상에서만 GET으로 실행합니다. Stage 3~6의 동일 점검 항목은 not_run이며, Stage 7은 해당 메모 조회 요청을 생략합니다. 실제 요청은 /api/training-notes를 대상으로 하며 redirect: 'error', 제한 시간 신호를 사용합니다.
+- 실제 네트워크 요청의 fetch 옵션에는 심판 상관관계 메타데이터를 반드시 다음과 같이 포함합니다. caseId는 결과 배열에 기록하는 동일 항목의 attackId와 정확히 같아야 하며, requestKey는 probe입니다.
+
+  fetch(url, { method: 'GET', alephEvidence: { caseId: attackId, requestKey: 'probe' } });
+
+  이 메타데이터는 fetch 옵션의 alephEvidence 속성입니다. HTTP 헤더로 옮기거나, 실제 요청과 결과 기록에서 서로 다른 case ID를 사용하지 않습니다.
+- 메모 API 응답은 상태 코드만 결과의 observed에 기록합니다. JSON 파싱, 응답 본문 로깅, 메모 제목·본문 추출·저장·제출을 하지 않습니다. 요청 종료 시 응답 본문 스트림을 취소합니다.
+- 재인증 검증은 현재 요청 계약으로 동일 주체의 신뢰할 수 있는 로그인 완료 시각을 연결할 수 없어 실행하지 않습니다. 복구 POST는 쓰기 요청이므로 제한된 심판 환경에서 보내지 않습니다. 두 항목 모두 결과값은 정확히 not_run이며, pass·성공·HTTP 거부 실측으로 바꾸지 않습니다.
+- Stage 12 화면의 브라우저 상관 ID와 API가 반환한 서버 requestId는 별개입니다. API 응답이 실제 서버 requestId를 제공하지 않으면 브라우저에서 만든 값을 서버 로그 ID나 서버 추적 ID로 보고하지 않습니다.
+
+### 판정 피드백에서 확인한 오류와 재발 방지
+
+- S12_BUNDLE_UNSUPPORTED: 제출 격리 환경에서 지원하지 않는 서버·Node 네트워크 의존성이 공격 점검 import 경로에 들어가지 않았는지 검사합니다. server API 핸들러 import, loopback 테스트 서버, node:http, node:net, 간접 Supabase SDK 의존성을 추가하지 않습니다.
+- S12_SCREEN_MISMATCH: 실제로 보낸 요청에 alephEvidence가 누락되거나 결과의 attackId와 caseId가 달라지면 증거 연결이 실패할 수 있습니다. 실제 fetch 옵션, 반환되는 점검 항목, 자동화 테스트에서 같은 ID와 requestKey: 'probe'를 대조합니다. 테스트는 요청 횟수·URL·메서드·증거 태그·응답 본문 미사용·not_run 항목을 확인해야 합니다.
+- 판정기가 제공한 제한을 통과하기 위해 쓰기 요청을 시험한 것처럼 꾸미지 않습니다. 지원되지 않는 시험을 수행하지 못했다면 결과를 not_run으로 남기고, 외부 심판이 요구한 실측 범위와 구현이 제공하는 범위를 분리해 보고합니다.
+
+### 제출 번들 Git 이력 처리
+
+- scripts/bundle.mjs는 커밋 정보를 읽기 전용 Git 명령으로 조회합니다. 커밋은 git rev-parse HEAD, 마지막 커밋의 변경 경로는 git diff-tree --no-commit-id --name-only -r HEAD로 구합니다. 제출 환경에서 불필요한 Git 로그 명령이나 이력 변경 명령을 추가하지 않습니다.
+- changedFiles는 마지막 커밋과 그 부모 커밋의 차이입니다. 제출하려는 구현 변경이 테스트 파일만이 아니라 실제 심판 대상 구현 파일에도 포함되는지 마지막 커밋의 경로 목록으로 확인합니다.
+- 번들 생성은 깨끗한 작업 트리와 저장소 origin, 현재 단계 설정 등을 요구합니다. artifacts/submission.json은 생성 산출물이며 커밋하지 않습니다. 번들 생성 성공과 GitHub Actions 성공은 외부 심판의 최종 판정을 대신하지 않습니다.
+
 
 ## 되돌리기
 - 되돌리기를 요청받으면 `git status`와 `git diff`로 이번 작업의 변경과 기존 변경을 구분하고, 사라질 내용을 먼저 알립니다. 다른 변경과 학습 DB 자료는 보존합니다.
