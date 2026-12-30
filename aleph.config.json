@@ -60,10 +60,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/notices/:id"
-    },
-    {
-      "method": "GET",
       "path": "/api/instructor"
     }
   ],

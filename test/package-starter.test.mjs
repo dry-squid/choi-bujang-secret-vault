@@ -32,8 +32,9 @@ test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', a
   assert.deepEqual(baseline.functions, []);
   assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js', 'api/training-notes.js', 'api/training-notes-restore.js']);
   assert.deepEqual(actual, [...baseline.functions, ...baseline.allowedNew, 'api/instructor.js', 'api/notices.js', 'api/war-room.js'].sort());
-  const noticeItemRoute = await readFile(new URL('../api/notices/[id].js', import.meta.url), 'utf8');
-  assert.match(noticeItemRoute, /export default createNoticeByIdHandler\(\)/u);
+  const noticesRoute = await readFile(new URL('../api/notices.js', import.meta.url), 'utf8');
+  assert.match(noticesRoute, /export default createNoticesHandler\(\)/u);
+  assert.match(noticesRoute, /request\.query\?\.id/u);
 });
 
 test('미구현 서버 뼈대는 성공이나 로그인 통과로 가장하지 않는다', async () => {

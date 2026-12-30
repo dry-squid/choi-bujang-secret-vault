@@ -17,12 +17,23 @@ export const CLASS_NOTICES = Object.freeze([
   }),
 ]);
 
+const NOTICE_ID = /^notice-[0-9]{2}$/u;
+
+function getNoticeId(request) {
+  const value = request.query?.id;
+  if (value === undefined) return null;
+  if (typeof value !== 'string') return '';
+  return value.trim().toLowerCase();
+}
+
 export function createNoticesHandler({ accessResolver = createApprovedStudentAccess() } = {}) {
   return async function handler(request, response) {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('X-Resource-Zone', 'notice');
-    response.setHeader('X-Resource-Id', 'notice:collection');
+
+    const id = getNoticeId(request);
+    response.setHeader('X-Resource-Id', id === null ? 'notice:collection' : 'notice:' + (id || 'unknown'));
 
     if (request.method !== 'GET') {
       response.setHeader('Allow', 'GET');
@@ -32,7 +43,12 @@ export function createNoticesHandler({ accessResolver = createApprovedStudentAcc
     const access = await accessResolver(request, response);
     if (!access.ok) return response.status(access.status).json({ error: access.error });
 
-    return response.status(200).json(CLASS_NOTICES);
+    if (id === null) return response.status(200).json(CLASS_NOTICES);
+    if (!NOTICE_ID.test(id)) return response.status(400).json({ error: 'INVALID_NOTICE_ID' });
+
+    const notice = CLASS_NOTICES.find(item => item.id === id);
+    if (!notice) return response.status(404).json({ error: 'NOTICE_NOT_FOUND' });
+    return response.status(200).json(notice);
   };
 }
 

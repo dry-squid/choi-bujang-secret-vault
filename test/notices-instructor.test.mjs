@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { createApprovedStudentAccess } from '../src/approved-student-access.mjs';
 import { sealSession } from '../src/auth-session.mjs';
 import notices, { createNoticesHandler, CLASS_NOTICES } from '../api/notices.js';
-import { createNoticeByIdHandler } from '../api/notices/[id].js';
 import { createInstructorHandler } from '../api/instructor.js';
 
 const USER_A = '16fd2706-8baf-433b-82eb-8c7fada847da';
@@ -95,7 +94,6 @@ test('approved student access requires a valid session, own registered device an
 
 test('notice collection and item routes are authenticated, device-gated and read-only', async () => {
   const collection = createNoticesHandler({ accessResolver: approvedAccess() });
-  const item = createNoticeByIdHandler({ accessResolver: approvedAccess() });
   const listResponse = responseRecorder();
   await collection({ method: 'GET', headers: {} }, listResponse);
   assert.equal(listResponse.statusCode, 200);
@@ -104,14 +102,19 @@ test('notice collection and item routes are authenticated, device-gated and read
   assert.deepEqual(listResponse.body, CLASS_NOTICES);
 
   const itemResponse = responseRecorder();
-  await item({ method: 'GET', query: { id: 'notice-01' }, headers: {} }, itemResponse);
+  await collection({ method: 'GET', query: { id: 'notice-01' }, headers: {} }, itemResponse);
   assert.equal(itemResponse.statusCode, 200);
   assert.equal(itemResponse.body.id, 'notice-01');
   assert.equal(itemResponse.body.zone, 'notice');
 
   const missingResponse = responseRecorder();
-  await item({ method: 'GET', query: { id: 'notice-99' }, headers: {} }, missingResponse);
+  await collection({ method: 'GET', query: { id: 'notice-99' }, headers: {} }, missingResponse);
   assert.equal(missingResponse.statusCode, 404);
+
+  const invalidResponse = responseRecorder();
+  await collection({ method: 'GET', query: { id: 'bad-id' }, headers: {} }, invalidResponse);
+  assert.equal(invalidResponse.statusCode, 400);
+  assert.equal(invalidResponse.body.error, 'INVALID_NOTICE_ID');
 
   const writeResponse = responseRecorder();
   await collection({ method: 'POST', headers: {} }, writeResponse);

@@ -122,7 +122,7 @@ Stage 7의 가상 입력은 중립 신호와 다르게 엄격하게 검증합니
 
 ### 공지 읽기와 강사 전용 경로
 
-- `GET /api/notices`와 `GET /api/notices/:id`는 정적 반 공지를 읽기 전용으로 제공합니다. 로그인 쿠키와 학생 신원 검증 외에 현재 기기의 DB 승인 상태도 확인합니다. 쓰기 요청은 `403 NOTICE_WRITE_FORBIDDEN`으로 거부합니다.
+- `GET /api/notices`와 `GET /api/notices?id=:id`는 정적 반 공지를 읽기 전용으로 제공합니다. 로그인 쿠키와 학생 신원 검증 외에 현재 기기의 DB 승인 상태도 확인합니다. 쓰기 요청은 `403 NOTICE_WRITE_FORBIDDEN`으로 거부합니다.
 - `GET /api/instructor`는 `INSTRUCTOR_USER_IDS` 환경변수의 UUID allowlist에 등록된 사용자만 통과합니다. allowlist가 없거나 계정이 일치하지 않으면 기본 거부합니다. 이 경로는 강사 관리 권한 확인만 하며 강사 데이터 CRUD는 구현하지 않았습니다.
 - 판정기 자원 구역 정책의 학생용 강사 경로 거부 규칙은 그대로 유지합니다. 강사 API 접근은 서버 allowlist를 통한 별도 인증이며, 학생 판정 입력의 role이나 브라우저 필드로 권한을 부여하지 않습니다.
 - 두 엔드포인트는 Supabase 세션과 `bb_device` 쿠키의 SHA-256 해시가 현재 사용자 소유의 `approved` 기기 행과 일치해야 통과합니다.
