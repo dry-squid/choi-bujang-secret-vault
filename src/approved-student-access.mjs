@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { createLoginVerifier } from './verify-login.mjs';
-import { openSession, readCookie } from './auth-session.mjs';
+import { authRequest, clearSessionCookie, makeSession, openSession, readCookie, setSessionCookie } from './auth-session.mjs';
 import { hashDeviceToken, readDeviceToken } from './device-registration.mjs';
 import configDefault from '../aleph.config.json' with { type: 'json' };
 
@@ -29,12 +29,28 @@ export function createApprovedStudentAccess({
 } = {}) {
   let verifyLogin = loginVerifier;
 
-  return async function resolveApprovedStudent(request) {
+  return async function resolveApprovedStudent(request, response) {
     let session = null;
     try {
       session = openSession(readCookie(request), env);
     } catch {
       return { ok: false, status: 503, error: 'AUTH_SESSION_UNAVAILABLE' };
+    }
+
+    if (session && session.expires_at <= Math.floor(Date.now() / 1000) + 60) {
+      try {
+        const refreshed = await authRequest('token?grant_type=refresh_token', {
+          refresh_token: session.refresh_token,
+        }, env);
+        if (!refreshed.response.ok) {
+          clearSessionCookie(response);
+          return { ok: false, status: 401, error: 'SESSION_EXPIRED' };
+        }
+        session = makeSession(refreshed.data);
+        setSessionCookie(response, session, env);
+      } catch {
+        return { ok: false, status: 503, error: 'AUTH_PROVIDER_UNAVAILABLE' };
+      }
     }
 
     const authorization = request.headers?.authorization
@@ -56,6 +72,7 @@ export function createApprovedStudentAccess({
     if (identity?.kind !== 'student' || !UUID.test(identity.userId ?? '')) {
       return { ok: false, status: 401, error: 'INVALID_AUTHORIZATION' };
     }
+    const userId = identity.userId.toLowerCase();
 
     let deviceToken;
     try {
@@ -86,7 +103,7 @@ export function createApprovedStudentAccess({
     try {
       const deviceResult = await supabase.from('device_registrations')
         .select('id,status')
-        .eq('user_id', identity.userId)
+        .eq('user_id', userId)
         .eq('token_hash', hashDeviceToken(deviceToken))
         .maybeSingle();
       if (deviceResult.error) {
@@ -103,6 +120,6 @@ export function createApprovedStudentAccess({
       return { ok: false, status: 502, error: 'DEVICE_STATUS_UNAVAILABLE' };
     }
 
-    return { ok: true, identity };
+    return { ok: true, identity: { ...identity, userId } };
   };
 }
