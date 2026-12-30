@@ -79,7 +79,7 @@ ALEPH SDP 엔진은 요청·응답 계약과 심판 접수 엔진 제공 주체�
 ## 공지 및 강사 구역 API (동료 저장소와 비교해 추가)
 
 - `GET /api/notices`: 승인된 학생에게 공개 반 공지 목록을 반환합니다.
-- `GET /api/notices/:id`: 허용된 공지 ID 한 건만 반환합니다. 알 수 없는 ID는 404입니다.
+- `GET /api/notices?id=:id`: 허용된 공지 ID 한 건만 반환합니다. 알 수 없는 ID는 404입니다.
 - 공지 경로는 읽기 전용입니다. POST/PUT/DELETE는 거부합니다.
 - 두 공지 API는 `bb_session` 인증 세션과 Supabase `device_registrations`의 현재 사용자 소유 `bb_device` SHA-256 해시가 `approved`인지를 함께 확인합니다.
 - `GET /api/instructor`는 `INSTRUCTOR_USER_IDS` 환경변수에 명시한 UUID만 통과하는 강사 권한 확인 경로입니다. 기본 설정(allowlist 미설정)은 거부입니다. 이 엔드포인트는 권한 확인만 제공하며 강사 데이터 관리 CRUD는 제공하지 않습니다.
