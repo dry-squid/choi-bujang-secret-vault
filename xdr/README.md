@@ -49,3 +49,11 @@ node scripts/xdr-run.mjs brute-force
 - `xdr/alerts.log` 기록과 판정기 연결은 `respond.mjs` 같은 다른 파일에서 합니다. `decide.mjs` 는 판단 결과만 돌려줍니다.
 
 인터넷을 끈 상태에서 `npm run xdr:run -- <moduleKey>` 를 돌려도 같은 결과가 나오면 심판에서도 같은 결과가 나옵니다.
+
+
+## 오프라인 경보 읽기 및 차단 제안
+
+- `npm run xdr:read -- <moduleKey>`: 가상 경보를 메타데이터로 요약하고 secret/token/JWT 패턴을 가립니다.
+- `npm run xdr:respond -- <moduleKey>`: 강한 block 판정(confidence 0.85 이상)과 유효한 IP가 함께 있는 경보만 1시간 만료의 차단 제안으로 기록합니다. IP별 제안은 하나로 합칩니다.
+- 출력은 `xdr/<moduleKey>/response-plan.json`입니다. `scope: fixture_only`, `enforcement: proposal_only`를 명시합니다.
+- 이 기능은 오프라인 연습 데이터 보고서입니다. 운영 방화벽, Vercel, Supabase, 판정 엔진에 차단 규칙을 적용하지 않습니다. 실제 차단·회수는 별도의 운영 통합과 승인 없이는 수행되지 않습니다.
