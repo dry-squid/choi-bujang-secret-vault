@@ -29,7 +29,7 @@ export function createNoticesHandler({ accessResolver = createApprovedStudentAcc
       return response.status(403).json({ error: 'NOTICE_WRITE_FORBIDDEN' });
     }
 
-    const access = await accessResolver(request);
+    const access = await accessResolver(request, response);
     if (!access.ok) return response.status(access.status).json({ error: access.error });
 
     return response.status(200).json(CLASS_NOTICES);
