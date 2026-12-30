@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { deploymentIdentity } from '../scripts/deployment-identity.mjs';
 import { runAttackChecks } from '../src/attack-check.mjs';
 
+const OTHER_USER_NOTE_ID = 'e826c514-78d8-4932-b989-1b7aa91a7a78';
+
 const config = {
   step: 3,
   judgeIssuer: 'https://aleph-judge-production.up.railway.app/defense/judge',
@@ -33,25 +35,25 @@ test('build identity accepts steps four through ten and rejects unsupported step
   assert.throws(() => deploymentIdentity(env, { ...config, step: 1 }));
 });
 
-test('third-stage attack check marks the live API read as not_run', async () => {
-  const [result] = await runAttackChecks(config);
-  assert.equal(result.attackId, 'anonymous_training_notes_read');
-  assert.equal(result.expected, '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음');
-  assert.equal(result.observed, 'not_run');
+test('third-stage GET probes remain not_run before Stage 8', async () => {
+  const results = await runAttackChecks(config);
+  for (const attackId of ['anonymous_training_notes_read', 'cross_user_training_note_read']) {
+    assert.equal(results.find(item => item.attackId === attackId)?.observed, 'not_run');
+  }
 });
 
-test('fourth-stage attack check marks the live API read as not_run', async () => {
-  const [result] = await runAttackChecks({ ...config, step: 4 });
-  assert.equal(result.attackId, 'anonymous_training_notes_read');
-  assert.equal(result.expected, '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음');
-  assert.equal(result.observed, 'not_run');
+test('fourth-stage GET probes remain not_run before Stage 8', async () => {
+  const results = await runAttackChecks({ ...config, step: 4 });
+  for (const attackId of ['anonymous_training_notes_read', 'cross_user_training_note_read']) {
+    assert.equal(results.find(item => item.attackId === attackId)?.observed, 'not_run');
+  }
 });
 
-test('fifth-stage attack check marks the live API read as not_run', async () => {
-  const [result] = await runAttackChecks({ ...config, step: 5 });
-  assert.equal(result.attackId, 'anonymous_training_notes_read');
-  assert.equal(result.expected, '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음');
-  assert.equal(result.observed, 'not_run');
+test('fifth-stage GET probes remain not_run before Stage 8', async () => {
+  const results = await runAttackChecks({ ...config, step: 5 });
+  for (const attackId of ['anonymous_training_notes_read', 'cross_user_training_note_read']) {
+    assert.equal(results.find(item => item.attackId === attackId)?.observed, 'not_run');
+  }
 });
 
 test('sixth-stage attack check preserves device rules and reports virtual anomaly fixtures', async () => {
@@ -63,6 +65,7 @@ test('sixth-stage attack check preserves device rules and reports virtual anomal
     'missing_behavior_fixture', 'missing_region_fixture', 'missing_network_fixture',
     'missing_hour_fixture', 'missing_signals_fixture', 'untrusted_signal_source_fixture',
     'spoofed_client_header_fixture', 'anonymous_training_notes_read',
+    'cross_user_training_note_read',
   ]);
   assert.equal(results.find(result => result.attackId === 'registered_device_normal_request')?.observed,
     '가상 판정 pass allow/approved');
@@ -76,6 +79,8 @@ test('sixth-stage attack check preserves device rules and reports virtual anomal
     '가상 판정 pass step_up/step_up_required');
   assert.equal(results.find(result => result.attackId === 'anonymous_training_notes_read')?.observed,
     'not_run');
+  assert.equal(results.find(result => result.attackId === 'cross_user_training_note_read')?.observed,
+    'not_run');
 });
 
 test('seventh-stage check records fixture outcomes and marks live reauthentication not_run', async () => {
@@ -86,38 +91,48 @@ test('seventh-stage check records fixture outcomes and marks live reauthenticati
     '가상 판정 pass step_up/step_up_required');
   assert.equal(results.find(result => result.attackId === 'live_reauthentication_block')?.observed, 'not_run');
   assert.equal(results.some(result => /token|Bearer|JWT/i.test(JSON.stringify(result))), false);
-  assert.equal(results.some(result => result.attackId === 'anonymous_training_notes_read'), false);
+  assert.equal(results.some(result => ['anonymous_training_notes_read', 'cross_user_training_note_read'].includes(result.attackId)), false);
 });
 
-test('twelfth-stage live GET carries the judge evidence tag and write checks remain not_run', async () => {
+test('twelfth-stage anonymous and cross-user GET probes run sequentially with matching judge evidence tags', async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
-  let bodyCancelled = false;
+  let bodiesCancelled = 0;
   globalThis.fetch = async (input, options = {}) => {
     requests.push({ url: new URL(input).toString(), options });
     return {
-      status: 401,
-      body: { cancel: async () => { bodyCancelled = true; } },
+      status: requests.length === 1 ? 401 : 404,
+      body: { cancel: async () => { bodiesCancelled += 1; } },
     };
   };
 
   try {
     const results = await runAttackChecks({ ...config, step: 12 });
-    const probe = results.find(item => item.attackId === 'anonymous_training_notes_read');
+    const anonymous = results.find(item => item.attackId === 'anonymous_training_notes_read');
+    const crossUser = results.find(item => item.attackId === 'cross_user_training_note_read');
     const restore = results.find(item => item.attackId === 'anonymous_training_note_restore');
     const reauthentication = results.find(item => item.attackId === 'live_reauthentication_block');
 
-    assert.equal(requests.length, 1);
+    assert.equal(requests.length, 2);
     assert.equal(requests[0].url, 'https://student-defense.vercel.app/api/training-notes');
+    assert.equal(requests[1].url, `https://student-defense.vercel.app/api/training-notes/${OTHER_USER_NOTE_ID}`);
     assert.equal(requests[0].options.method, 'GET');
+    assert.equal(requests[1].options.method, 'GET');
     assert.deepEqual(requests[0].options.alephEvidence, {
       caseId: 'anonymous_training_notes_read',
       requestKey: 'probe',
     });
-    assert.equal(probe?.observed, 'HTTP 401');
+    assert.deepEqual(requests[1].options.alephEvidence, {
+      caseId: 'cross_user_training_note_read',
+      requestKey: 'probe',
+    });
+    assert.equal(requests[0].options.credentials, 'omit');
+    assert.equal(requests[1].options.credentials, 'include');
+    assert.equal(anonymous?.observed, 'HTTP 401');
+    assert.equal(crossUser?.observed, 'HTTP 404');
     assert.equal(restore?.observed, 'not_run');
     assert.equal(reauthentication?.observed, 'not_run');
-    assert.equal(bodyCancelled, true);
+    assert.equal(bodiesCancelled, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
