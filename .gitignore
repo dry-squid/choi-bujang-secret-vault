@@ -8,3 +8,7 @@ public/aleph.json
 # Local Stage 10 restore outputs; retain them locally, but do not commit generated artifacts.
 recovery/*.restored.json
 recovery/*.audit.jsonl
+
+# Generated local XDR analysis outputs; fixture sources and decide modules remain tracked.
+xdr/**/result.json
+xdr/**/response-plan.json
