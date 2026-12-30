@@ -31,7 +31,7 @@
 - `aleph.config.json`의 `judgeIssuer`는 운영 측이 제출 ZIP을 만들 때 채운 심판 접수 서버 주소입니다. 학생 요청으로 변경하거나 다른 발급자 주소로 대체하지 않습니다.
 
 ## 제출 묶음과 공격 점검
-- src/attack-check.mjs는 npm run bundle에서 호출하는 제출 환경용 자기 점검입니다. Stage 6 이상에서 판정기 가상 fixture를 실행합니다. 익명 메모 조회 결과 항목은 Stage 3~6에서도 not_run으로 기록되며, 실제 네트워크 요청은 Stage 8 이상에서 공개 HTTPS 호스트가 유효할 때에만 GET으로 수행합니다. Stage 7에서는 이 메모 조회 항목을 만들지 않습니다. 실제 요청은 공개 앱의 /api/training-notes로 보내고 상태 코드만 기록하며 응답 본문은 읽거나 저장하지 않고 취소합니다. 실제 운영 공격 시험으로 표현하지 않습니다.
+- src/attack-check.mjs는 npm run bundle에서 호출하는 제출 환경용 자기 점검입니다. Stage 6 이상에서 판정기 가상 fixture를 실행합니다. Stage 3~6은 실제 메모 조회 두 건을 각각 not_run으로 기록하고, Stage 7은 두 조회 항목을 만들지 않습니다. Stage 8 이상에서 공개 HTTPS 호스트가 유효하면 익명 전체 조회 GET과 다른 사용자 메모 ID 단건 GET을 순서대로 전송합니다. 첫 요청은 credentials: omit, 두 번째 요청은 제공된 실행 컨텍스트의 인증 쿠키가 있을 때 이를 사용하도록 credentials: include를 씁니다. 두 요청은 서로 다른 attackId와 동일한 caseId의 alephEvidence 태그를 각각 fetch 옵션에 넣고, 응답 HTTP 상태만 기록한 뒤 본문을 읽지 않고 취소합니다. GET 전송 실패·잘못된 공개 URL은 not_run입니다. 실제 운영 공격 시험으로 과장하지 않습니다.
 - `npm run bundle`은 깨끗한 Git 작업 트리, origin 및 단계 기준 커밋, `aleph.config.json`, `RULE_IDS`, 설명 파일, 자기 점검 결과를 확인하고 `artifacts/submission.json`을 생성합니다. `bundle-notes.json`이 있으면 그것을, 없으면 `bundle-notes.example.json`을 사용합니다.
 - 제출 묶음 생성기의 비밀값 패턴 검사는 생성될 JSON을 대상으로 합니다. 저장소 전체의 모든 파일을 검사하는 범용 비밀정보 스캐너라고 보고하지 않습니다. 커밋 전에는 실제 변경 파일과 diff를 확인하고, 별도로 가능한 비밀정보 점검 결과를 구분해 보고합니다.
 - `bundle-notes.json`과 `artifacts/submission.json`은 커밋하지 않습니다. 비밀번호·토큰·개인키·서버 전용 키·실명·메모 본문도 제출 묶음에서 제외합니다.
@@ -44,8 +44,9 @@
 
 - 심판 격리 환경에서 실행되는 src/attack-check.mjs는 최소 의존성으로 유지합니다. api/* 서버 핸들러를 import하거나 그 핸들러를 통해 간접적으로 node:http, node:net, Supabase SDK가 번들에 유입되게 하지 않습니다. 로컬 loopback 서버를 열거나 node:http/node:net으로 자체 요청을 만들지 않습니다. 현재 점검기는 판정기와 fixture 검사만 import하고, 허용된 실측 요청은 런타임의 fetch를 사용합니다.
 - 공개 앱 실측은 config.publicAppUrl을 파싱한 HTTPS 주소에 한정합니다. 사용자 이름·비밀번호가 URL에 포함되거나, IP 리터럴, localhost/local/internal/test/invalid/example 도메인인 경우 요청하지 않고 not_run으로 기록합니다. URL이 유효하지 않거나 fetch가 실패해도 성공으로 바꾸지 않습니다.
-- 익명 메모 조회의 실제 요청은 Stage 8 이상에서만 GET으로 실행합니다. Stage 3~6의 동일 점검 항목은 not_run이며, Stage 7은 해당 메모 조회 요청을 생략합니다. 실제 요청은 /api/training-notes를 대상으로 하며 redirect: 'error', 제한 시간 신호를 사용합니다.
-- 실제 네트워크 요청의 fetch 옵션에는 심판 상관관계 메타데이터를 반드시 다음과 같이 포함합니다. caseId는 결과 배열에 기록하는 동일 항목의 attackId와 정확히 같아야 하며, requestKey는 probe입니다.
+- Stage 8 이상에서 익명 전체 메모 조회와 타인 메모 단건 조회를 반드시 순차 GET으로 각각 기록합니다. 단건 조회는 회귀 테스트의 고정 외부 사용자 메모 ID를 대상으로 합니다. 실제 운영에서 그 ID가 타인의 기존 메모인지, 그리고 실행 컨텍스트가 인증·승인되었는지는 별개입니다. credentials: include가 실제 인증 쿠키를 제공하지 않아 응답이 401/403이면 인증·기기 게이트에서 막힌 것이므로 소유권 검사까지 검증했다고 보고하지 않습니다. 다른 사용자로 인증된 실측 요청이 404를 반환해야 소유권 차단까지 확인된 것입니다.
+- Stage 3~6의 두 조회 항목은 각각 not_run이며, Stage 7은 두 항목을 만들지 않습니다. 재인증 및 복구 POST도 미실행으로 유지합니다.
+- 실제 네트워크 요청마다 fetch 옵션에 다음 메타데이터를 반드시 포함합니다. caseId는 해당 결과 배열 항목의 attackId와 정확히 같아야 하며, 요청별 attackId를 재사용하지 않습니다. 두 GET의 순서를 유지합니다.
 
   fetch(url, { method: 'GET', alephEvidence: { caseId: attackId, requestKey: 'probe' } });
 
@@ -57,7 +58,7 @@
 ### 판정 피드백에서 확인한 오류와 재발 방지
 
 - S12_BUNDLE_UNSUPPORTED: 제출 격리 환경에서 지원하지 않는 서버·Node 네트워크 의존성이 공격 점검 import 경로에 들어가지 않았는지 검사합니다. server API 핸들러 import, loopback 테스트 서버, node:http, node:net, 간접 Supabase SDK 의존성을 추가하지 않습니다.
-- S12_SCREEN_MISMATCH: 실제로 보낸 요청에 alephEvidence가 누락되거나 결과의 attackId와 caseId가 달라지면 증거 연결이 실패할 수 있습니다. 실제 fetch 옵션, 반환되는 점검 항목, 자동화 테스트에서 같은 ID와 requestKey: 'probe'를 대조합니다. 테스트는 요청 횟수·URL·메서드·증거 태그·응답 본문 미사용·not_run 항목을 확인해야 합니다.
+- S12_SCREEN_MISMATCH: 익명 목록 GET과 타인 메모 단건 GET을 같은 제출에서 순서대로 각각 보냅니다. 각 실제 fetch 옵션의 alephEvidence.caseId가 그 요청 결과의 attackId와 같은지 확인합니다. 두 요청의 URL·메서드·순서·credentials 모드·증거 태그·응답 본문 미사용과 not_run 분기를 자동화 테스트로 검사합니다. 단건 응답이 401/403이면 인증·기기 단계 차단일 뿐 소유권 검사 증거가 아니며, 인증된 다른 사용자 컨텍스트에서 404가 나와야 소유권 차단이 실측된 것입니다.
 - 판정기가 제공한 제한을 통과하기 위해 쓰기 요청을 시험한 것처럼 꾸미지 않습니다. 지원되지 않는 시험을 수행하지 못했다면 결과를 not_run으로 남기고, 외부 심판이 요구한 실측 범위와 구현이 제공하는 범위를 분리해 보고합니다.
 
 ### 제출 번들 Git 이력 처리
