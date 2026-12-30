@@ -31,6 +31,8 @@ function publicReadUrl(config) {
 }
 
 async function observeAnonymousRead(config) {
+  // Earlier-stage fixtures stay deterministic; the public HTTPS read probe is Stage 8+ only.
+  if (config.step < 8) return 'not_run';
   const url = publicReadUrl(config);
   if (!url) return 'not_run';
 
@@ -77,12 +79,12 @@ export async function runAttackChecks(config) {
     results.push({
       attackId: 'live_reauthentication_block',
       expected: '동일 주체의 신뢰 가능한 로그인 완료 시각 계약이 준비된 경우에만 실측',
-      observed: 'not_run',
+      observed: '미실행: 현재 판정 계약에 로그인 시각·주체 연결 정보가 없음; 토큰 원문 미기록',
     });
   }
   // The judge sandbox permits public HTTPS GET/HEAD only. Do not import or invoke
   // local server handlers; inspect only the anonymous endpoint status, never its body.
-  if (config.step >= 8) {
+  if (config.step >= 3 && config.step !== 7) {
     results.push({
       attackId: 'anonymous_training_notes_read',
       expected: '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음',
