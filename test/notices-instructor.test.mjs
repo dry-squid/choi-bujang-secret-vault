@@ -34,21 +34,11 @@ function approvedAccess() {
   return async () => ({ ok: true, identity: { kind: 'student', userId: USER_A } });
 }
 
-async function request(handler, { method = 'GET', id, accessResolver, env } = {}) {
-  const response = responseRecorder();
-  const actualHandler = handler;
-  await actualHandler({
-    method,
-    query: id ? { id } : {},
-    headers: {},
-  }, response);
-  return response;
-}
-
 test('approved student access requires a valid session, own registered device and approved DB state', async () => {
   const tokenHash = createHash('sha256').update(DEVICE_TOKEN, 'utf8').digest('hex');
   const filtersSeen = [];
   const verifierCalls = [];
+  let deviceStatus = 'approved';
   const access = createApprovedStudentAccess({
     config: { identityProvider: { issuer: 'https://example.supabase.co/auth/v1' } },
     env: ENV,
@@ -62,7 +52,7 @@ test('approved student access requires a valid session, own registered device an
         const builder = {
           select(columns) { assert.equal(columns, 'id,status'); return builder; },
           eq(column, value) { filtersSeen.push([column, value]); return builder; },
-          maybeSingle() { return Promise.resolve({ data: { id: 'device-1', status: 'approved' }, error: null }); },
+          maybeSingle() { return Promise.resolve({ data: { id: 'device-1', status: deviceStatus }, error: null }); },
         };
         return builder;
       },
@@ -87,7 +77,19 @@ test('approved student access requires a valid session, own registered device an
   assert.equal(approved.ok, true);
   assert.equal(approved.identity.userId, USER_A);
   assert.deepEqual(verifierCalls, ['Bearer unit-test-access-token']);
-  assert.deepEqual(filtersSeen, [['user_id', USER_A], ['token_hash', tokenHash]]);
+  assert.deepEqual(filtersSeen.slice(0, 2), [['user_id', USER_A], ['token_hash', tokenHash]]);
+
+  deviceStatus = 'pending';
+  const pending = await access({
+    headers: { cookie: 'bb_session=' + sealed + '; bb_device=' + DEVICE_TOKEN },
+  });
+  assert.deepEqual(pending, { ok: false, status: 403, error: 'DEVICE_NOT_APPROVED' });
+
+  deviceStatus = 'revoked';
+  const revoked = await access({
+    headers: { cookie: 'bb_session=' + sealed + '; bb_device=' + DEVICE_TOKEN },
+  });
+  assert.deepEqual(revoked, { ok: false, status: 403, error: 'DEVICE_REVOKED' });
 });
 
 test('notice collection and item routes are authenticated, device-gated and read-only', async () => {
