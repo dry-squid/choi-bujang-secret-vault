@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -50,14 +51,26 @@ test('deny proposals require strong block decisions, valid IPs and expire after 
 });
 
 test('all six modules produce fixture-only response plans without enforcement', async () => {
-  for (const moduleKey of ['brute-force', 'web-injection', 'known-cve', 'persistence', 'privilege', 'exfiltration']) {
-    const plan = await prepareXdrResponse({ root, moduleKey, nowMs: Date.parse('2026-12-30T00:00:00Z') });
-    assert.equal(plan.schema, 'aleph.xdr.response-plan.v1');
-    assert.equal(plan.source, 'repository_fixture');
-    assert.equal(plan.enforcement, 'proposal_only');
-    assert.ok(plan.alertCount >= 20);
-    assert.equal(plan.denyProposalCount, plan.denyProposals.length);
-    const saved = JSON.parse(await readFile(join(root, 'xdr', moduleKey, 'response-plan.json'), 'utf8'));
-    assert.deepEqual(saved, plan);
+  const tempRoot = await mkdtemp(join(tmpdir(), 'xdr-response-'));
+  const moduleKeys = ['brute-force', 'web-injection', 'known-cve', 'persistence', 'privilege', 'exfiltration'];
+  try {
+    await mkdir(join(tempRoot, 'xdr', 'fixtures'), { recursive: true });
+    for (const moduleKey of moduleKeys) {
+      await mkdir(join(tempRoot, 'xdr', moduleKey), { recursive: true });
+      await cp(join(root, 'xdr', 'fixtures', moduleKey + '.json'), join(tempRoot, 'xdr', 'fixtures', moduleKey + '.json'));
+      await cp(join(root, 'xdr', moduleKey, 'decide.mjs'), join(tempRoot, 'xdr', moduleKey, 'decide.mjs'));
+    }
+    for (const moduleKey of moduleKeys) {
+      const plan = await prepareXdrResponse({ root: tempRoot, moduleKey, nowMs: Date.parse('2026-12-30T00:00:00Z') });
+      assert.equal(plan.schema, 'aleph.xdr.response-plan.v1');
+      assert.equal(plan.source, 'repository_fixture');
+      assert.equal(plan.enforcement, 'proposal_only');
+      assert.ok(plan.alertCount >= 20);
+      assert.equal(plan.denyProposalCount, plan.denyProposals.length);
+      const saved = JSON.parse(await readFile(join(tempRoot, 'xdr', moduleKey, 'response-plan.json'), 'utf8'));
+      assert.deepEqual(saved, plan);
+    }
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
   }
 });
