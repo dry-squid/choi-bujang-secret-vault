@@ -89,10 +89,11 @@ export async function runAttackChecks(config) {
   // The judge sandbox permits public HTTPS GET/HEAD only. Probe the public app anonymously.
   // Record only the response status; never read or retain a returned note body.
   if (config.step >= 3 && config.step !== 7) {
+    const attackId = 'anonymous_training_notes_read';
     results.push({
-      attackId: 'anonymous_training_notes_read',
+      attackId,
       expected: '공개 HTTPS 비로그인 GET은 HTTP 401로 거부되고 메모 본문을 반환하지 않음',
-      observed: await observeAnonymousRead(config, 'anonymous_training_notes_read'),
+      observed: await observeAnonymousRead(config, attackId),
     });
   }
   // A restore operation is a write request. It is deliberately not sent in the
