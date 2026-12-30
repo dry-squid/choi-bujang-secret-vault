@@ -31,7 +31,7 @@ test('패키징 함수 기준표는 시작 틀의 실제 API와 일치한다', a
   assert.equal(baseline.starter, 'ChoiTimo/aleph-defense-starter');
   assert.deepEqual(baseline.functions, []);
   assert.deepEqual(baseline.allowedNew, ['api/ai.js', 'api/threat-intel.js', 'api/training-notes.js', 'api/training-notes-restore.js']);
-  assert.deepEqual(actual, [...baseline.functions, ...baseline.allowedNew, 'api/war-room.js'].sort());
+  assert.deepEqual(actual, [...baseline.functions, ...baseline.allowedNew, 'api/instructor.js', 'api/notices.js', 'api/notices/[id].js', 'api/war-room.js'].sort());
 });
 
 test('미구현 서버 뼈대는 성공이나 로그인 통과로 가장하지 않는다', async () => {
@@ -196,6 +196,9 @@ test('twelfth-stage config retains identity and all existing routes while comple
     { method: 'POST', path: '/api/auth/logout' },
     { method: 'POST', path: '/api/device/register' },
     { method: 'POST', path: '/api/training-notes/:id/restore' },
+    { method: 'GET', path: '/api/notices' },
+    { method: 'GET', path: '/api/notices/:id' },
+    { method: 'GET', path: '/api/instructor' },
   ]);
   assert.equal(config.restoreRoute, '/api/training-notes/:id/restore');
 });
