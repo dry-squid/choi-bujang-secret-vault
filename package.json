@@ -18,8 +18,12 @@
     "warroom:report": "node scripts/war-room-report.mjs",
     "test:xdr": "node --test test/xdr-run.test.mjs",
     "test:recovery": "node --test test/recovery.test.mjs test/note-recovery.test.mjs test/war-room.test.mjs",
-    "test:security": "node --test test/decider-stage7.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs test/note-recovery.test.mjs test/war-room.test.mjs test/xdr-run.test.mjs test/pwa-install.test.mjs test/supabase-auth-ui.test.mjs",
-    "test:stage10": "node --test test/note-recovery.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs"
+    "test:security": "node --test test/decider-stage7.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs test/note-recovery.test.mjs test/war-room.test.mjs test/xdr-run.test.mjs test/xdr-response.test.mjs test/notices-instructor.test.mjs test/pwa-install.test.mjs test/supabase-auth-ui.test.mjs",
+    "test:stage10": "node --test test/note-recovery.test.mjs test/resource-zone-policy.test.mjs test/recovery.test.mjs",
+    "xdr:read": "node scripts/xdr-read-alerts.mjs",
+    "xdr:respond": "node scripts/xdr-respond.mjs",
+    "test:xdr-response": "node --test test/xdr-response.test.mjs",
+    "test:notices": "node --test test/notices-instructor.test.mjs"
   },
   "engines": {
     "node": ">=22"
