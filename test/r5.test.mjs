@@ -78,13 +78,47 @@ test('sixth-stage attack check preserves device rules and reports virtual anomal
     'not_run');
 });
 
-test('seventh-stage check records fixture outcomes and marks live reauthentication unexecuted', async () => {
+test('seventh-stage check records fixture outcomes and marks live reauthentication not_run', async () => {
   const results = await runAttackChecks({ ...config, step: 7 });
   assert.equal(results.find(result => result.attackId === 'composite_anomaly_fixture')?.observed,
     '가상 판정 pass step_up/step_up_required');
   assert.equal(results.find(result => result.attackId === 'spoofed_client_header_fixture')?.observed,
     '가상 판정 pass step_up/step_up_required');
-  assert.match(results.find(result => result.attackId === 'live_reauthentication_block')?.observed, /^미실행:/u);
+  assert.equal(results.find(result => result.attackId === 'live_reauthentication_block')?.observed, 'not_run');
   assert.equal(results.some(result => /token|Bearer|JWT/i.test(JSON.stringify(result))), false);
   assert.equal(results.some(result => result.attackId === 'anonymous_training_notes_read'), false);
+});
+
+test('twelfth-stage live GET carries the judge evidence tag and write checks remain not_run', async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  let bodyCancelled = false;
+  globalThis.fetch = async (input, options = {}) => {
+    requests.push({ url: new URL(input).toString(), options });
+    return {
+      status: 401,
+      body: { cancel: async () => { bodyCancelled = true; } },
+    };
+  };
+
+  try {
+    const results = await runAttackChecks({ ...config, step: 12 });
+    const probe = results.find(item => item.attackId === 'anonymous_training_notes_read');
+    const restore = results.find(item => item.attackId === 'anonymous_training_note_restore');
+    const reauthentication = results.find(item => item.attackId === 'live_reauthentication_block');
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, 'https://student-defense.vercel.app/api/training-notes');
+    assert.equal(requests[0].options.method, 'GET');
+    assert.deepEqual(requests[0].options.alephEvidence, {
+      caseId: 'anonymous_training_notes_read',
+      requestKey: 'probe',
+    });
+    assert.equal(probe?.observed, 'HTTP 401');
+    assert.equal(restore?.observed, 'not_run');
+    assert.equal(reauthentication?.observed, 'not_run');
+    assert.equal(bodyCancelled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
