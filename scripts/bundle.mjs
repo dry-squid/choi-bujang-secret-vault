@@ -25,7 +25,7 @@ const normalizedRepo = value => {
 try {
   const dirty = git('status', '--porcelain', '--untracked-files=all');
   if (dirty) fail(`커밋되지 않은 파일이 있습니다. 먼저 확인해 주세요:\n${dirty}`);
-  const commit = git('rev-parse', '--verify', 'HEAD');
+  const commit = git('rev-parse', 'HEAD');
   let repoUrl;
   try {
     const raw = git('config', '--local', '--no-includes', '--get', 'remote.origin.url');
@@ -36,12 +36,9 @@ try {
     if (error.message?.startsWith('origin 주소가') || error.message?.startsWith('GitHub HTTPS')) throw error;
     fail('GitHub HTTPS 저장소 주소를 origin으로 등록해 주세요.');
   }
-  // Bundle every file changed since the commit that advanced the configured stage.
-  // This keeps a multi-commit stage branch from reporting only its final commit.
-  const stageConfigCommit = git('rev-list', '-1', 'HEAD', '--', 'aleph.config.json');
-  if (!stageConfigCommit) fail('aleph.config.json 단계 저장 커밋을 찾을 수 없습니다.');
-  const stageBaseline = git('rev-parse', stageConfigCommit + '^');
-  const changedFiles = git('diff', '--name-only', '--no-renames', stageBaseline + '..' + commit)
+  // Use the checked-out Stage 12 saved commit as the comparison point.
+  // diff-tree reports the paths changed by HEAD relative to its parent commit.
+  const changedFiles = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')
     .split(/\r?\n/u).filter(Boolean).sort();
   if (!changedFiles.length) fail('마지막 커밋에 바뀐 파일이 없습니다.');
   const config = fromCommit('aleph.config.json');
